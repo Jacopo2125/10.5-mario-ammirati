@@ -1,6 +1,6 @@
 import db
 import style
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFrame,
@@ -20,6 +20,9 @@ from PySide6.QtWidgets import (
 
 class CartellaClienteWidget(QWidget):
 
+    # Segnale opzionale se vuoi notificare l'esterno
+    dati_richiesti_aggiornamento = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.tutti_appuntamenti = []
@@ -31,7 +34,7 @@ class CartellaClienteWidget(QWidget):
         main_layout.setSpacing(6)
 
         # --- TITOLO ---
-        lbl_titolo = QLabel("📁 Cartelle Pazienti")
+        lbl_titolo = QLabel("📁 Cartelle Cliente")
         if hasattr(style, "FONT_TITLE"):
             lbl_titolo.setFont(style.FONT_TITLE)
         else:
@@ -115,7 +118,7 @@ class CartellaClienteWidget(QWidget):
         layout_dettaglio.setContentsMargins(4, 4, 4, 4)
         layout_dettaglio.setSpacing(4)
 
-        self.lbl_cartella_intestazione = QLabel("📂 Seleziona un paziente")
+        self.lbl_cartella_intestazione = QLabel("📂 Seleziona un Cliente")
         if hasattr(style, "FONT_INPUT"):
             self.lbl_cartella_intestazione.setFont(style.FONT_INPUT)
         self.lbl_cartella_intestazione.setStyleSheet(getattr(style, "STYLE_LABEL_INTESTAZIONE", "font-weight: bold; color: #2c3e50;"))
@@ -138,6 +141,35 @@ class CartellaClienteWidget(QWidget):
     def imposta_dati(self, appuntamenti):
         self.tutti_appuntamenti = appuntamenti
         self.aggiorna_tabella_pazienti()
+
+    def aggiorna_dati_automatico(self, nuovi_appuntamenti):
+        """
+        Aggiorna i dati in automatico mantenendo, se possibile,
+        il paziente attualmente selezionato e rinfrescando in tempo reale le note.
+        """
+        paziente_selezionato_corrente = None
+        sel = self.table_pazienti.selectedItems()
+        if sel:
+            paziente_selezionato_corrente = sel[0].data(Qt.UserRole)
+
+        self.tutti_appuntamenti = nuovi_appuntamenti
+        self.aggiorna_tabella_pazienti()
+
+        if paziente_selezionato_corrente:
+            trovato = False
+            for row in range(self.table_pazienti.rowCount()):
+                item = self.table_pazienti.item(row, 0)
+                if item and item.data(Qt.UserRole) == paziente_selezionato_corrente:
+                    self.table_pazienti.selectRow(row)
+                    trovato = True
+                    break
+            
+            if trovato:
+                # Forza l'aggiornamento immediato del riquadro note con i nuovi dati
+                self.mostra_nota_paziente()
+            else:
+                self.txt_visualizza_nota.clear()
+                self.lbl_cartella_intestazione.setText("📂 Seleziona un paziente")
 
     def aggiorna_tabella_pazienti(self):
         testo_filtro = self.input_cerca.text().lower().strip()
@@ -185,7 +217,6 @@ class CartellaClienteWidget(QWidget):
                         cronologia_note.append((data_app, nota_testo))
             
             if cronologia_note:
-                # Ordiniamo per data dal più recente al più vecchio (presupponendo formato YYYY-MM-DD o stringa ordinabile)
                 cronologia_note.sort(key=lambda x: x[0], reverse=True)
 
                 html_output = ""
@@ -202,4 +233,4 @@ class CartellaClienteWidget(QWidget):
                                    f"</div><hr style='border: 0; border-top: 1px solid #dfe6e9; margin: 6px 0;'>"
                 self.txt_visualizza_nota.setHtml(html_output)
             else:
-                self.txt_visualizza_nota.setHtml("<i>Nessuna nota o storico registrato per questo paziente.</i>")
+                self.txt_visualizza_nota.setHtml("<i>Nessuna nota o storico registrato per questo cliente.</i>")
