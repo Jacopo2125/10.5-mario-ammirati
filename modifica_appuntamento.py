@@ -51,24 +51,24 @@ class DialogModificaAppuntamento(QDialog):
         title_label.setFont(style.FONT_TITLE)
         form_layout.addWidget(title_label)
 
-        # --- NOME PAZIENTE ---
-        lbl_paziente = QLabel("Nome e Cognome:")
-        lbl_paziente.setFont(FONT_FORM)
-        form_layout.addWidget(lbl_paziente)
+        # --- NOME CLIENTE ---
+        lbl_cliente = QLabel("Nome e Cognome:")
+        lbl_cliente.setFont(FONT_FORM)
+        form_layout.addWidget(lbl_cliente)
 
-        self.input_paziente = QLineEdit(self.dati.get("paziente", ""))
-        self.input_paziente.setFont(FONT_INPUT)
-        self.input_paziente.setPlaceholderText("es. Mario Rossi")
+        self.input_cliente = QLineEdit(self.dati.get("cliente", ""))
+        self.input_cliente.setFont(FONT_INPUT)
+        self.input_cliente.setPlaceholderText("es. Mario Rossi")
 
         self.completer = QCompleter(self)
         self.completer.setCaseSensitivity(Qt.CaseInsensitive)
         self.completer.setFilterMode(Qt.MatchContains)
-        self.input_paziente.setCompleter(self.completer)
+        self.input_cliente.setCompleter(self.completer)
 
-        self.completer.activated.connect(self._on_paziente_selezionato)
-        self.input_paziente.editingFinished.connect(self._auto_compila_telefono)
+        self.completer.activated.connect(self._on_cliente_selezionato)
+        self.input_cliente.editingFinished.connect(self._auto_compila_telefono)
 
-        form_layout.addWidget(self.input_paziente)
+        form_layout.addWidget(self.input_cliente)
 
         # --- TELEFONO ---
         lbl_telefono = QLabel("Telefono:")
@@ -310,24 +310,27 @@ class DialogModificaAppuntamento(QDialog):
 
     def aggiorna_autocompletamento(self):
         try:
-            if hasattr(db, "get_tutti_pazienti"):
-                pazienti = db.get_tutti_pazienti()
-                self.completer.setModel(QStringListModel(pazienti, self))
+            # Controllo flessibile nel caso la funzione nel db si chiami get_tutti_clienti o get_tutti_pazienti
+            fn_clienti = getattr(db, "get_tutti_clienti", getattr(db, "get_tutti_pazienti", None))
+            if fn_clienti:
+                clienti = fn_clienti()
+                self.completer.setModel(QStringListModel(clienti, self))
         except Exception as e:
-            print(f"Errore caricamento lista pazienti: {e}")
+            print(f"Errore caricamento lista clienti: {e}")
 
-    def _on_paziente_selezionato(self, nome_paziente: str):
-        self._cerca_e_imposta_telefono(nome_paziente)
+    def _on_cliente_selezionato(self, nome_cliente: str):
+        self._cerca_e_imposta_telefono(nome_cliente)
 
     def _auto_compila_telefono(self):
-        nome_paziente = self.input_paziente.text().strip()
-        if nome_paziente:
-            self._cerca_e_imposta_telefono(nome_paziente)
+        nome_cliente = self.input_cliente.text().strip()
+        if nome_cliente:
+            self._cerca_e_imposta_telefono(nome_cliente)
 
-    def _cerca_e_imposta_telefono(self, nome_paziente: str):
+    def _cerca_e_imposta_telefono(self, nome_cliente: str):
         try:
-            if hasattr(db, "get_telefono_by_paziente"):
-                telefono = db.get_telefono_by_paziente(nome_paziente)
+            fn_tel = getattr(db, "get_telefono_by_cliente", getattr(db, "get_telefono_by_paziente", None))
+            if fn_tel:
+                telefono = fn_tel(nome_cliente)
                 if telefono:
                     self.input_telefono.setText(str(telefono))
         except Exception as e:
@@ -382,7 +385,7 @@ class DialogModificaAppuntamento(QDialog):
     def salva(self):
         btn_op = self.group_operatori.checkedButton()
         operatore = btn_op.text() if btn_op else "Mario"
-        paziente = self.input_paziente.text().strip()
+        cliente = self.input_cliente.text().strip()
         telefono = self.input_telefono.text().strip()
         data = self.input_data.date().toString("yyyy-MM-dd")
 
@@ -413,11 +416,11 @@ class DialogModificaAppuntamento(QDialog):
         ora_db = time_obj.toString("HH:mm:ss")
         note = self.input_note.toPlainText().strip()
 
-        if not paziente or not telefono:
+        if not cliente or not telefono:
             QMessageBox.warning(
                 self,
                 "Attenzione",
-                "Compila sia il campo Paziente che il Telefono!",
+                "Compila sia il campo Cliente che il Telefono!",
             )
             return
 
@@ -428,11 +431,11 @@ class DialogModificaAppuntamento(QDialog):
             # Se la funzione accetta 'totale', passiamolo a 0.0 o evitiamolo. Nel dubbio gestiamo la firma:
             if "totale" in sig.parameters:
                 db.update_appuntamento(
-                    self.dati["id"], paziente, telefono, data, ora_db, note, operatore=operatore, totale=0.0
+                    self.dati["id"], cliente, telefono, data, ora_db, note, operatore=operatore, totale=0.0
                 )
             else:
                 db.update_appuntamento(
-                    self.dati["id"], paziente, telefono, data, ora_db, note, operatore=operatore
+                    self.dati["id"], cliente, telefono, data, ora_db, note, operatore=operatore
                 )
 
             QMessageBox.information(
