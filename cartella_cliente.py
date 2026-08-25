@@ -1,6 +1,8 @@
+from datetime import datetime
 import db
 import style
-from PySide6.QtCore import Qt, Signal
+from aggiungi_nota import AggiungiNotaDialog  # <--- Importazione del nuovo modulo
+from PySide6.QtCore import Qt, Signal, QDate
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFrame,
@@ -8,6 +10,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QPushButton,
     QSizePolicy,
     QSplitter,
     QTableWidget,
@@ -15,6 +18,8 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QVBoxLayout,
     QWidget,
+    QMessageBox,
+    QDialog,
 )
 
 
@@ -62,7 +67,7 @@ class CartellaClienteWidget(QWidget):
 
         self.input_cerca.setStyleSheet(getattr(style, "STYLE_LINE_EDIT", ""))
         self.input_cerca.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.input_cerca.textChanged.connect(self.filtra_pazienti)
+        self.input_cerca.textChanged.connect(self.filtra_clienti)
         search_layout.addWidget(self.input_cerca)
         
         main_layout.addLayout(search_layout)
@@ -74,13 +79,13 @@ class CartellaClienteWidget(QWidget):
         splitter.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         main_layout.addWidget(splitter)
 
-        # --- LISTA PAZIENTI ---
+        # --- LISTA CLIENTI ---
         container_lista = QWidget()
         layout_lista = QVBoxLayout(container_lista)
         layout_lista.setContentsMargins(0, 0, 4, 0)
         layout_lista.setSpacing(2)
 
-        lbl_elenco = QLabel("Elenco Pazienti")
+        lbl_elenco = QLabel("Elenco Clienti")
         if hasattr(style, "FONT_INPUT"):
             lbl_elenco.setFont(style.FONT_INPUT)
         lbl_elenco.setStyleSheet(getattr(style, "STYLE_LABEL_ELENCO", "font-weight: bold; color: #495057;"))
@@ -105,7 +110,7 @@ class CartellaClienteWidget(QWidget):
         self.table_pazienti.setSelectionMode(QTableWidget.SingleSelection)
         self.table_pazienti.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table_pazienti.setShowGrid(False)
-        self.table_pazienti.itemSelectionChanged.connect(self.mostra_nota_paziente)
+        self.table_pazienti.itemSelectionChanged.connect(self.mostra_nota_cliente)
         
         layout_lista.addWidget(self.table_pazienti)
         splitter.addWidget(container_lista)
@@ -124,15 +129,37 @@ class CartellaClienteWidget(QWidget):
         self.lbl_cartella_intestazione.setStyleSheet(getattr(style, "STYLE_LABEL_INTESTAZIONE", "font-weight: bold; color: #2c3e50;"))
         layout_dettaglio.addWidget(self.lbl_cartella_intestazione)
 
+        self.text_and_button_container = QWidget()
+        tb_layout = QVBoxLayout(self.text_and_button_container)
+        tb_layout.setContentsMargins(0, 0, 0, 0)
+        tb_layout.setSpacing(0)
+
         self.txt_visualizza_nota = QTextEdit()
         self.txt_visualizza_nota.setReadOnly(True)
-        
         if hasattr(style, "FONT_INPUT"):
             self.txt_visualizza_nota.setFont(style.FONT_INPUT)
-
         self.txt_visualizza_nota.setStyleSheet(getattr(style, "STYLE_TEXT_EDIT_NOTA", ""))
-        layout_dettaglio.addWidget(self.txt_visualizza_nota)
+        tb_layout.addWidget(self.txt_visualizza_nota)
 
+        layout_dettaglio.addWidget(self.text_and_button_container)
+
+        # --- PULSANTE AGGIUNGI NOTA (+) IN BASSO A DESTRA ---
+        btn_layout = QHBoxLayout()
+        btn_layout.setContentsMargins(0, 4, 0, 0)
+        btn_layout.addStretch()  # Spinge il pulsante tutto a destra
+
+        self.btn_aggiungi_nota = QPushButton("+")
+        self.btn_aggiungi_nota.setFixedSize(60, 60)  
+        
+        self.btn_aggiungi_nota.setStyleSheet(getattr(style, "STYLE_BTN_AGGIUNGI_NOTA", ""))
+        
+        self.btn_aggiungi_nota.setToolTip("Aggiungi una nota")
+        self.btn_aggiungi_nota.clicked.connect(self.aggiungi_nota_oggi)
+        self.btn_aggiungi_nota.setEnabled(False)  # Disabilitato di default
+
+        btn_layout.addWidget(self.btn_aggiungi_nota)
+        layout_dettaglio.addLayout(btn_layout)
+        
         splitter.addWidget(container_dettaglio)
         
         # Dimensioni iniziali dello splitter
@@ -142,45 +169,41 @@ class CartellaClienteWidget(QWidget):
         self.tutti_appuntamenti = appuntamenti
         self.aggiorna_tabella_pazienti()
 
-    def aggiorna_dati_automatico(self, nuovi_appuntamenti):
-        """
-        Aggiorna i dati in automatico mantenendo, se possibile,
-        il paziente attualmente selezionato e rinfrescando in tempo reale le note.
-        """
-        paziente_selezionato_corrente = None
+    def aggiorna_dati_automatico(self, nuevos_appuntamenti):
+        cliente_selezionato_corrente = None
         sel = self.table_pazienti.selectedItems()
         if sel:
-            paziente_selezionato_corrente = sel[0].data(Qt.UserRole)
+            cliente_selezionato_corrente = sel[0].data(Qt.UserRole)
 
-        self.tutti_appuntamenti = nuovi_appuntamenti
+        self.tutti_appuntamenti = nuevos_appuntamenti
         self.aggiorna_tabella_pazienti()
 
-        if paziente_selezionato_corrente:
+        if cliente_selezionato_corrente:
             trovato = False
             for row in range(self.table_pazienti.rowCount()):
                 item = self.table_pazienti.item(row, 0)
-                if item and item.data(Qt.UserRole) == paziente_selezionato_corrente:
+                if item and item.data(Qt.UserRole) == cliente_selezionato_corrente:
                     self.table_pazienti.selectRow(row)
                     trovato = True
                     break
             
             if trovato:
-                # Forza l'aggiornamento immediato del riquadro note con i nuovi dati
-                self.mostra_nota_paziente()
+                self.mostra_nota_cliente()
             else:
                 self.txt_visualizza_nota.clear()
-                self.lbl_cartella_intestazione.setText("📂 Seleziona un paziente")
+                self.lbl_cartella_intestazione.setText("📂 Seleziona un cliente")
+                self.btn_aggiungi_nota.setEnabled(False)
 
     def aggiorna_tabella_pazienti(self):
         testo_filtro = self.input_cerca.text().lower().strip()
         
-        pazienti_set = set()
+        clienti_set = set()
         for app in self.tutti_appuntamenti:
-            nome = app.get("paziente", "").strip()
+            nome = app.get("cliente", "").strip()
             if nome:
-                pazienti_set.add(nome)
+                clienti_set.add(nome)
         
-        filtrati = [n for n in pazienti_set if testo_filtro in n.lower()]
+        filtrati = [n for n in clienti_set if testo_filtro in n.lower()]
         filtrati.sort()
 
         self.table_pazienti.setRowCount(len(filtrati))
@@ -193,44 +216,103 @@ class CartellaClienteWidget(QWidget):
                 
             self.table_pazienti.setItem(i, 0, item)
 
-    def filtra_pazienti(self):
+    def filtra_clienti(self):
         self.aggiorna_tabella_pazienti()
 
-    def mostra_nota_paziente(self):
+    def verifica_appuntamento_oggi(self, nome_cliente):
+        """Restituisce True se il cliente ha almeno un appuntamento nella data odierna."""
+        data_oggi_str = QDate.currentDate().toString("yyyy-MM-dd")
+        for app in self.tutti_appuntamenti:
+            if app.get("cliente", "").strip().lower() == nome_cliente.lower():
+                data_app = app.get("data_appuntamento", "")
+                if data_app == data_oggi_str:
+                    return True
+        return False
+
+    def mostra_nota_cliente(self):
         sel = self.table_pazienti.selectedItems()
-        if not sel: 
+        if not sel:
+            self.btn_aggiungi_nota.setEnabled(False)
             return
         nome = sel[0].data(Qt.UserRole)
-        self.lbl_cartella_intestazione.setText(f"📂 Paziente: <span style='color: #3498db;'>{nome}</span>")
+
+        # Verifica se il cliente ha un appuntamento oggi per abilitare/disabilitare il pulsante +
+        ha_appuntamento_oggi = self.verifica_appuntamento_oggi(nome)
+        self.btn_aggiungi_nota.setEnabled(ha_appuntamento_oggi)
         
-        nota_db = db.get_nota_paziente(nome) if hasattr(db, "get_nota_paziente") else ""
-        
+        if not ha_appuntamento_oggi:
+            self.btn_aggiungi_nota.setToolTip("Impossibile aggiungere note: nessun appuntamento previsto per oggi.")
+        else:
+            self.btn_aggiungi_nota.setToolTip("Aggiungi nota per l'appuntamento di oggi")
+
+        # Usa lo stile importato per l'intestazione
+        intestazione_html = style.HTML_INTESTAZIONE_PAZIENTE.format(
+            color=style.COLOR_ACCENT, nome=nome
+        )
+        self.lbl_cartella_intestazione.setText(intestazione_html)
+
+        nota_db = (
+            db.get_nota_paziente(nome) if hasattr(db, "get_nota_paziente") else ""
+        )
+
         if nota_db:
             self.txt_visualizza_nota.setPlainText(str(nota_db))
         else:
             cronologia_note = []
             for app in self.tutti_appuntamenti:
-                if app.get("paziente", "").strip().lower() == nome.lower():
+                if app.get("cliente", "").strip().lower() == nome.lower():
                     nota_testo = app.get("note", "").strip()
                     if nota_testo:
                         data_app = app.get("data_appuntamento", "Data non specificata")
                         cronologia_note.append((data_app, nota_testo))
-            
+
             if cronologia_note:
                 cronologia_note.sort(key=lambda x: x[0], reverse=True)
 
                 html_output = ""
                 for data_ins, testo in cronologia_note:
-                    if len(data_ins) == 10 and data_ins.count('-') == 2:
-                        anno, mese, giorno = data_ins.split('-')
+                    if len(data_ins) == 10 and data_ins.count("-") == 2:
+                        anno, mese, giorno = data_ins.split("-")
                         data_formattata = f"{giorno}-{mese}-{anno}"
                     else:
                         data_formattata = data_ins
 
-                    html_output += f"<div style='margin-bottom: 10px;'>" \
-                                   f"📅 <b>{data_formattata}</b><br>" \
-                                   f"<span style='margin-left: 15px; display: block;'>{testo}</span>" \
-                                   f"</div><hr style='border: 0; border-top: 1px solid #dfe6e9; margin: 6px 0;'>"
+                    html_output += style.HTML_NOTA_ELEMENTO.format(
+                        data=data_formattata, testo=testo, border_color=style.COLOR_BORDER
+                    )
+
                 self.txt_visualizza_nota.setHtml(html_output)
             else:
-                self.txt_visualizza_nota.setHtml("<i>Nessuna nota o storico registrato per questo cliente.</i>")
+                self.txt_visualizza_nota.setHtml(style.HTML_NESSUNA_NOTA)
+
+    def aggiungi_nota_oggi(self):
+        """Metodo chiamato quando si clicca sul pulsante + per inserire una nota."""
+        sel = self.table_pazienti.selectedItems()
+        if not sel:
+            return
+        nome = sel[0].data(Qt.UserRole)
+
+        # Controllo di sicurezza extra sulla data odierna
+        if not self.verifica_appuntamento_oggi(nome):
+            QMessageBox.warning(
+                self, 
+                "Azione non consentita", 
+                "Il cliente selezionato non ha alcun appuntamento programmato per oggi. Non è possibile aggiungere una nota."
+            )
+            self.btn_aggiungi_nota.setEnabled(False)
+            return
+
+        # --- APRE IL DIALOG PERSONALIZZATO DA aggiungi_nota.py ---
+        dialog = AggiungiNotaDialog(nome, parent=self)
+        if dialog.exec() == QDialog.Accepted and dialog.testo_inserito:
+            testo_nota = dialog.testo_inserito
+            
+            # Salva la nota tramite il modulo db
+            if hasattr(db, "salva_nota_paziente"):
+                db.salva_nota_paziente(nome, testo_nota)
+            
+            # Ricarica la vista delle note per mostrare la modifica in tempo reale
+            self.mostra_nota_cliente()
+            
+            # Emetti il segnale di aggiornamento verso l'esterno
+            self.dati_richiesti_aggiornamento.emit()

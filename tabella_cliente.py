@@ -338,7 +338,7 @@ class TabellaSingoloOperatoreWidget(QFrame):
 
             if ora_slot in mappa_orari:
                 app = mappa_orari[ora_slot]
-                paziente = str(app.get("paziente", ""))
+                paziente = str(app.get("cliente", ""))
                 telefono = str(app.get("telefono", ""))
                 note = str(app.get("note", ""))
                 
@@ -382,7 +382,7 @@ class TabellaSingoloOperatoreWidget(QFrame):
             self.table.setItem(row_idx, 4, item_prezzo)
 
     def on_cell_clicked(self, row, column):
-        """Intercetta il clic sulla colonna 4 (Prezzo) per aprire il dialogo dei servizi."""
+        """Intercetta il clic sulla colonna 4 Prezzo per aprire il dialogo dei servizi."""
         if column == 4:  # Colonna Prezzo
             app_data = self.table.item(row, 0).data(Qt.UserRole)
             if not app_data:

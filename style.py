@@ -22,6 +22,84 @@ FONT_INPUT = QFont("Segoe UI", 12)
 FONT_SERVIZI = QFont("Segoe UI", 12)
 
 
+COLOR_ACCENT = "#000000"
+COLOR_BORDER = "#dfe6e9"
+
+# Template HTML per l'intestazione e la cronologia delle note
+HTML_INTESTAZIONE_PAZIENTE = "📂 Paziente: <span style='color: {color};'>{nome}</span>"
+
+HTML_NOTA_ELEMENTO = (
+    "<div style='margin-bottom: 10px;'>"
+    "📅 <b>{data}</b><br>"
+    "<span style='margin-left: 15px; display: block;'>{testo}</span>"
+    "</div>"
+    "<hr style='border: 0; border-top: 1px solid {border_color}; margin: 6px 0;'>"
+)
+
+HTML_NESSUNA_NOTA = "<i>Nessuna nota o storico registrato per questo cliente.</i>"
+
+# --- STILE PULSANTE AGGIUNGI NOTA (+) ---
+STYLE_BTN_AGGIUNGI_NOTA = """
+    QPushButton {
+        background-color: #FFFFFF;
+        color: #000000;
+        font-weight: bold;
+        font-size: 32px; 
+        border-radius: 25px; 
+        border: 2px solid #DCDCDC;
+    }
+    QPushButton:hover {
+        background-color: #3498db;
+        color: #FFFFFF;
+        border: 2px solid #3498db;
+    }
+    QPushButton:pressed {
+        background-color: #2980b9;
+        color: #FFFFFF;
+        border: 2px solid #2980b9;
+    }
+    QPushButton:disabled {
+        background-color: #F5F5F5;
+        color: #CCCCCC;
+        border: 2px solid #EAEAEA;
+    }
+"""
+
+# --- STILE PULSANTE SALVA (DIALOGO NOTA) ---
+STYLE_BTN_SALVA = f"""
+    QPushButton {{
+        background-color: #3498db;
+        color: white;
+        font-weight: bold;
+        border-radius: 4px;
+        padding: 6px 14px;
+        border: none;
+    }}
+    QPushButton:hover {{
+        background-color: #2980b9;
+    }}
+    QPushButton:pressed {{
+        background-color: #1f618d;
+    }}
+"""
+
+# --- STILE PULSANTE ANNULLA (DIALOGO NOTA) ---
+STYLE_BTN_ANNULLA = """
+    QPushButton {
+        background-color: #e74c3c;
+        color: white;
+        font-weight: bold;
+        border-radius: 4px;
+        padding: 6px 14px;
+        border: none;
+    }
+    QPushButton:hover {
+        background-color: #c0392b;
+    }
+    QPushButton:pressed {
+        background-color: #962d22;
+    }
+"""
 
 # --- Stile per la Barra delle Schede (QTabWidget / QTabBar) ---
 TAB_WIDGET_STYLE = """
@@ -76,7 +154,7 @@ TABELLA_STYLE = """
     /* Stato selezionato dell'elemento */
     QTableWidget::item:selected {
         background-color: #e2f0fe;            /* Celestino chiaro fisso */
-        color: #000000;                       /* Testo nero per una perfetta leggibilità */
+        color: #000000;                     /* Testo nero per una perfetta leggibilità */
     }
 """
 
@@ -456,21 +534,6 @@ STYLE_BTN_CONFERMA = """
     }
     QPushButton:hover {
         background-color: #1d4ed8;
-    }
-"""
-
-STYLE_BTN_ANNULLA = """
-    QPushButton {
-        background-color: #e2e8f0;
-        color: #475569;
-        font-weight: bold;
-        border-radius: 8px;
-        padding: 8px;
-        font-size: 13px;
-        border: none;
-    }
-    QPushButton:hover {
-        background-color: #cbd5e1;
     }
 """
 

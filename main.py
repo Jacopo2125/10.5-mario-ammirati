@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from tabella_cliente import TabellaClienteWidget
 from tutti_pazienti import TuttiPazientiWidget
 from cartella_cliente import CartellaClienteWidget
+from listino_prodotti import ListinoProdottiApp
 
 
 class MarioammiratiApp(QMainWindow):
@@ -36,14 +37,17 @@ class MarioammiratiApp(QMainWindow):
         self.tab_appuntamenti = QWidget()
         self.tab_pazienti = QWidget()
         self.tab_cartella_cliente = QWidget()
+        self.tab_prodotti = QWidget()
 
         self.tabs.addTab(self.tab_appuntamenti, "📋 Gestione Appuntamenti")
         self.tabs.addTab(self.tab_pazienti, "👥 Tabella Pazienti")
         self.tabs.addTab(self.tab_cartella_cliente, "📁 Cartella Cliente")
+        self.tabs.addTab(self.tab_prodotti, "📦 Listino Prodotti")
 
         self.init_tab_appuntamenti()
         self.init_tab_pazienti()
         self.init_tab_cartella_cliente()
+        self.init_tab_prodotti()
 
         self.carica_appuntamenti()
 
@@ -79,6 +83,12 @@ class MarioammiratiApp(QMainWindow):
         self.cartella_cliente_widget = CartellaClienteWidget()
         layout.addWidget(self.cartella_cliente_widget)
 
+    def init_tab_prodotti(self):
+        layout = QVBoxLayout()
+        self.tab_prodotti.setLayout(layout)
+        self.listino_prodotti_widget = ListinoProdottiApp()
+        layout.addWidget(self.listino_prodotti_widget)
+
     def carica_appuntamenti(self):
         """Esegue la query sul DB e aggiorna tutto in sincronia."""
         try:
@@ -90,8 +100,7 @@ class MarioammiratiApp(QMainWindow):
             # 2. Aggiorna Tabella Generale Pazienti
             self.tabella_pazienti.imposta_dati(tutti_appuntamenti)
 
-            # 3. Aggiorna Cartella Cliente (Grazie alla modifica fatta nel widget, 
-            # questo ora rinfresca la nota in tempo reale se il paziente è selezionato)
+            # 3. Aggiorna Cartella Cliente
             self.cartella_cliente_widget.aggiorna_dati_automatico(tutti_appuntamenti)
 
             # 4. Aggiorna tendina orari
@@ -100,8 +109,6 @@ class MarioammiratiApp(QMainWindow):
 
         except Exception as e:
             print(f"Errore aggiornamento dati: {e}")
-            # Non fermare il timer se è solo un errore di rete momentaneo, 
-            # ma potresti loggare l'errore.
 
 
 if __name__ == "__main__":

@@ -66,7 +66,10 @@ class NuovoAppuntamentoWidget(QFrame):
         self.completer.setFilterMode(Qt.MatchContains)
         self.input_paziente.setCompleter(self.completer)
 
+        # 🔧 COLLEGAMENTI CORRETTI PER IL COMPLETER
         self.completer.activated.connect(self._on_paziente_selezionato)
+        self.completer.popup().clicked.connect(self._on_popup_cliccato)
+        
         self.input_paziente.editingFinished.connect(self._auto_compila_telefono)
         form_layout.addWidget(self.input_paziente)
 
@@ -214,7 +217,16 @@ class NuovoAppuntamentoWidget(QFrame):
             print(f"Errore caricamento lista clienti: {e}")
 
     def _on_paziente_selezionato(self, nome_paziente: str):
-        self._cerca_e_imposta_dati_cliente(nome_paziente)
+        if nome_paziente:
+            self.input_paziente.setText(nome_paziente)
+            self._cerca_e_imposta_dati_cliente(nome_paziente)
+
+    def _on_popup_cliccato(self, index):
+        """Gestisce il click del mouse sul menu a tendina del completamento"""
+        nome_paziente = index.data(Qt.DisplayRole)
+        if nome_paziente:
+            self.input_paziente.setText(nome_paziente)
+            self._cerca_e_imposta_dati_cliente(nome_paziente)
 
     def _auto_compila_telefono(self):
         nome_paziente = self.input_paziente.text().strip()
@@ -227,7 +239,7 @@ class NuovoAppuntamentoWidget(QFrame):
             if hasattr(db, "get_telefono_by_paziente"):
                 telefono = db.get_telefono_by_paziente(nome_paziente)
                 if telefono:
-                    self.input_telefono.setText(telefono)
+                    self.input_telefono.setText(str(telefono))
 
             # 2. Gestione Operatore Automatico in base allo storico
             if hasattr(db, "get_ultimo_operatore_by_paziente"):

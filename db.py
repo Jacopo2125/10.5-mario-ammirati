@@ -1,5 +1,5 @@
-import os
 from datetime import date, timedelta
+import os
 import mysql.connector
 from config import DB_CONFIG
 
@@ -58,8 +58,8 @@ get_appuntamenti = get_all_appuntamenti
 
 
 def is_orario_occupato(data, ora, operatore="Mario"):
-    """
-    Verifica direttamente nel DB se esiste già un appuntamento 
+    """Verifica direttamente nel DB se esiste già un appuntamento
+
     per la stessa data, ora e operatore.
     """
     conn = get_db_connection()
@@ -79,7 +79,7 @@ def is_orario_occupato(data, ora, operatore="Mario"):
         conn.close()
 
 
-def add_appuntamento(paziente, telefono, data, ora, note, operatore="Mario"):
+def add_appuntamento(cliente, telefono, data, ora, note, operatore="Mario"):
     """Inserisce un nuovo appuntamento prevenendo i duplicati."""
     if is_orario_occupato(data, ora, operatore):
         raise ValueError(f"L'orario {ora} per {operatore} in data {data} è già occupato!")
@@ -88,24 +88,24 @@ def add_appuntamento(paziente, telefono, data, ora, note, operatore="Mario"):
     cursor = conn.cursor()
     try:
         query = """
-            INSERT INTO appuntamenti (paziente, telefono, data_appuntamento, ora_appuntamento, note, operatore) 
+            INSERT INTO appuntamenti (cliente, telefono, data_appuntamento, ora_appuntamento, note, operatore) 
             VALUES (%s, %s, %s, %s, %s, %s)
         """
-        cursor.execute(query, (paziente, telefono, data, ora, note, operatore))
+        cursor.execute(query, (cliente, telefono, data, ora, note, operatore))
         conn.commit()
     finally:
         cursor.close()
         conn.close()
 
 
-def update_appuntamento(app_id, paziente, telefono, data, ora, note, operatore="Mario", totale=0.0):
+def update_appuntamento(app_id, cliente, telefono, data, ora, note, operatore="Mario", totale=0.0):
     """Aggiorna un appuntamento esistente nel database MySQL salvando il prezzo totale."""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         query = """
             UPDATE appuntamenti 
-            SET paziente = %s, 
+            SET cliente = %s, 
                 telefono = %s, 
                 data_appuntamento = %s, 
                 ora_appuntamento = %s, 
@@ -115,7 +115,7 @@ def update_appuntamento(app_id, paziente, telefono, data, ora, note, operatore="
             WHERE id = %s
         """
         cursor.execute(
-            query, (paziente, telefono, data, ora, note, operatore, float(totale), int(app_id))
+            query, (cliente, telefono, data, ora, note, operatore, float(totale), int(app_id))
         )
         conn.commit()
     finally:
@@ -141,53 +141,65 @@ def get_tutti_pazienti():
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT DISTINCT paziente FROM appuntamenti WHERE paziente IS NOT NULL AND paziente != ''"
+            "SELECT DISTINCT cliente FROM appuntamenti WHERE cliente IS NOT NULL AND cliente != ''"
         )
-        pazienti = [row[0] for row in cursor.fetchall()]
-        return pazienti
+        clienti = [row[0] for row in cursor.fetchall() if row[0]]
+        return clienti
     finally:
         cursor.close()
         conn.close()
 
 
-def get_telefono_by_paziente(paziente_nome):
+def get_telefono_by_cliente(cliente_nome):
     """Cerca e restituisce l'ultimo numero di telefono per un cliente."""
+    if not cliente_nome:
+        return ""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT telefono FROM appuntamenti WHERE paziente = %s ORDER BY id DESC LIMIT 1",
-            (paziente_nome,),
+            "SELECT telefono FROM appuntamenti WHERE cliente = %s ORDER BY id DESC LIMIT 1",
+            (cliente_nome.strip(),),
         )
         res = cursor.fetchone()
-        return res[0] if res else ""
+        if res and res[0] is not None:
+            return str(res[0]).strip()
+        return ""
     finally:
         cursor.close()
         conn.close()
-def get_ultimo_operatore_by_paziente(paziente_nome):
-    """Restituisce l'operatore dell'ultimo appuntamento associato al paziente."""
+
+
+# 🛡️ Alias fondamentale: in questo modo se la GUI chiama get_telefono_by_paziente
+# funzionerà perfettamente senza generare errori di funzioni mancanti.
+get_telefono_by_paziente = get_telefono_by_cliente
+
+
+def get_ultimo_operatore_by_cliente(cliente_nome):
+    """Restituisce l'operatore dell'ultimo appuntamento associato al cliente."""
+    if not cliente_nome:
+        return None
     try:
-        conn = get_connection() # Assumi la tua connessione attiva
+        conn = get_connection()
         cursor = conn.cursor()
-        # Esempio con query SQL (modificala in base a come è strutturata la tua tabella)
-        query = "SELECT operatore FROM appuntamenti WHERE paziente = %s ORDER BY data_appuntamento DESC, ora_appuntamento DESC LIMIT 1"
-        cursor.execute(query, (paziente_nome,))
+        query = "SELECT operatore FROM appuntamenti WHERE cliente = %s ORDER BY data_appuntamento DESC, ora_appuntamento DESC LIMIT 1"
+        cursor.execute(query, (cliente_nome.strip(),))
         result = cursor.fetchone()
         cursor.close()
         conn.close()
-        
-        if result:
-            return result[0] # Ritorna il nome dell'operatore (es. 'Mario' o 'Daniela')
+
+        if result and result[0]:
+            return str(result[0]).strip()
     except Exception as e:
-        print(f"Errore in get_ultimo_operatore_by_paziente: {e}")
+        print(f"Errore in get_ultimo_operatore_by_cliente: {e}")
     return None
+
 
 def aggiorna_prezzo_appuntamento(app_id, nuovo_prezzo):
     """Aggiorna il prezzo gestendo eventuali stringhe con simboli di valuta."""
     if isinstance(nuovo_prezzo, str):
-        # Rimuove '€', spazi e converte la virgola in punto
         nuovo_prezzo = nuovo_prezzo.replace("€", "").replace(",", ".").strip()
-    
+
     conn = get_db_connection()
     cursor = conn.cursor()
     try:

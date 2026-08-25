@@ -1,3 +1,4 @@
+import db
 import style
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
@@ -13,8 +14,6 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QVBoxLayout,
 )
-
-import db
 
 
 class TuttiPazientiWidget(QFrame):
@@ -47,7 +46,7 @@ class TuttiPazientiWidget(QFrame):
 
         self.input_ricerca = QLineEdit()
         self.input_ricerca.setPlaceholderText(
-            "Cerca per nome paziente, telefono, note..."
+            "Cerca per nome cliente, telefono, note..."
         )
         self.input_ricerca.setClearButtonEnabled(True)
         if hasattr(style, "FONT_INPUT"):
@@ -98,11 +97,11 @@ class TuttiPazientiWidget(QFrame):
 
         layout_principale.addLayout(filter_bar_layout)
 
-        # --- 3. TABELLA APPUNTAMENTI (6 Colonne: Data, Ora, Paziente, Telefono, Note, Prezzo) ---
+        # --- 3. TABELLA APPUNTAMENTI (6 Colonne: Data, Ora, Cliente, Telefono, Note, Prezzo) ---
         self.table = QTableWidget()
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels(
-            ["Data", "Ora", "Paziente", "Telefono", "Note", "Prezzo"]
+            ["Data", "Ora", "Cliente", "Telefono", "Note", "Prezzo"]
         )
         
         if hasattr(style, "TABELLA_STYLE"):
@@ -183,9 +182,9 @@ class TuttiPazientiWidget(QFrame):
 
             self.table.setItem(row_idx, 1, item_ora)
 
-            # --- Paziente, Telefono, Note ---
+            # --- Cliente, Telefono, Note ---
             for col_idx, chiave in enumerate(
-                ["paziente", "telefono", "note"], start=2
+                ["cliente", "telefono", "note"], start=2
             ):
                 valore = str(app.get(chiave, "")) if app.get(chiave) else ""
                 item = QTableWidgetItem(valore)
@@ -235,13 +234,13 @@ class TuttiPazientiWidget(QFrame):
 
             # --- Filtro Testo ---
             if testo:
-                match_paziente = testo in str(app.get("paziente", "")).lower()
+                match_cliente = testo in str(app.get("cliente", "")).lower()
                 match_telefono = testo in str(app.get("telefono", "")).lower()
                 match_note = testo in str(app.get("note", "")).lower()
                 match_data = testo in data_str.lower()
                 match_prezzo = testo in str(app.get("prezzi", "")).lower()
 
-                if not (match_paziente or match_telefono or match_note or match_data or match_prezzo):
+                if not (match_cliente or match_telefono or match_note or match_data or match_prezzo):
                     continue
 
             filtrati.append(app)
@@ -258,12 +257,12 @@ class TuttiPazientiWidget(QFrame):
             return
 
         app_id = self.table.item(selected_row, 0).data(Qt.UserRole)
-        paziente = self.table.item(selected_row, 2).text()
+        cliente = self.table.item(selected_row, 2).text()
 
         conferma = QMessageBox.question(
             self,
             "Conferma Eliminazione",
-            f"Sei sicuro di voler eliminare l'appuntamento di '{paziente}'?",
+            f"Sei sicuro di voler eliminare l'appuntamento di '{cliente}'?",
             QMessageBox.Yes | QMessageBox.No,
         )
 
