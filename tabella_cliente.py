@@ -338,7 +338,7 @@ class TabellaSingoloOperatoreWidget(QFrame):
 
             if ora_slot in mappa_orari:
                 app = mappa_orari[ora_slot]
-                paziente = str(app.get("cliente", ""))
+                cliente = str(app.get("cliente", ""))
                 telefono = str(app.get("telefono", ""))
                 note = str(app.get("note", ""))
                 
@@ -350,10 +350,10 @@ class TabellaSingoloOperatoreWidget(QFrame):
                     prezzo = ""
 
                 match_ricerca = False
-                if testo_ricerca and (testo_ricerca in paziente.lower() or testo_ricerca in telefono.lower()):
+                if testo_ricerca and (testo_ricerca in cliente.lower() or testo_ricerca in telefono.lower()):
                     match_ricerca = True
 
-                item_nome.setText(f"🔍⭐ {paziente}" if match_ricerca else paziente)
+                item_nome.setText(f"🔍⭐ {cliente}" if match_ricerca else cliente)
                 item_tel.setText(telefono)
                 item_note.setText(note)
                 item_prezzo.setText(prezzo)
@@ -437,12 +437,12 @@ class TabellaSingoloOperatoreWidget(QFrame):
             return
 
         app_id = app_data["id"]
-        paziente = app_data["paziente"]
+        cliente = app_data["cliente"]
 
         conferma = QMessageBox.question(
             self,
             "Conferma Eliminazione",
-            f"Sei sicuro di voler eliminare l'appuntamento di '{paziente}'?",
+            f"Sei sicuro di voler eliminare l'appuntamento di '{cliente}'?",
             QMessageBox.Yes | QMessageBox.No,
         )
 

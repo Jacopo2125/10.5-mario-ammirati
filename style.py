@@ -25,6 +25,49 @@ FONT_SERVIZI = QFont("Segoe UI", 12)
 COLOR_ACCENT = "#000000"
 COLOR_BORDER = "#dfe6e9"
 
+STYLE_LINE_EDIT = """
+    QLineEdit {
+        background-color: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 8px;
+        padding: 10px 14px;
+        color: #0F172A;
+    }
+    QLineEdit:focus {
+        border: 1px solid #2563EB;
+        background-color: #F8FAFC;
+    }
+    QLineEdit:disabled {
+        background-color: #F1F5F9;
+        color: #94A3B8;
+    }
+"""
+
+STYLE_BTN_UPLOAD = """
+    QPushButton {
+        background-color: #2563EB;
+        color: #FFFFFF;
+        border: none;
+        border-radius: 8px;
+        padding: 12px 20px;
+        font-weight: bold;
+    }
+    QPushButton:hover {
+        background-color: #1D4ED8;
+    }
+    QPushButton:pressed {
+        background-color: #1E40AF;
+    }
+"""
+
+STYLE_CONTAINER_DETTAGLIO = """
+    QFrame#ProductCard {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+    }
+"""
+
 # Template HTML per l'intestazione e la cronologia delle note
 HTML_INTESTAZIONE_PAZIENTE = "📂 Paziente: <span style='color: {color};'>{nome}</span>"
 
