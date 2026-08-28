@@ -62,7 +62,6 @@ class MarioammiratiApp(QMainWindow):
         self.tab_appuntamenti.setLayout(layout_principale)
 
         self.form_nuovo_appuntamento = NuovoAppuntamentoWidget()
-        # Quando un appuntamento viene salvato/modificato, forziamo il refresh immediato
         self.form_nuovo_appuntamento.appuntamento_salvato.connect(self.carica_appuntamenti)
         layout_principale.addWidget(self.form_nuovo_appuntamento, stretch=1)
 
@@ -94,16 +93,10 @@ class MarioammiratiApp(QMainWindow):
         try:
             tutti_appuntamenti = db.get_all_appuntamenti()
 
-            # 1. Aggiorna Tabella Settimanale
             self.tabella_cliente.imposta_dati(tutti_appuntamenti)
-
-            # 2. Aggiorna Tabella Generale Pazienti
             self.tabella_pazienti.imposta_dati(tutti_appuntamenti)
-
-            # 3. Aggiorna Cartella Cliente
             self.cartella_cliente_widget.aggiorna_dati_automatico(tutti_appuntamenti)
 
-            # 4. Aggiorna tendina orari
             if hasattr(self.form_nuovo_appuntamento, "carica_orari_disponibili"):
                 self.form_nuovo_appuntamento.carica_orari_disponibili()
 

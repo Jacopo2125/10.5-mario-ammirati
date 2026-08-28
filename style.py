@@ -125,15 +125,28 @@ STYLE_BTN_SALVA = f"""
         background-color: #1f618d;
     }}
 """
-
+STYLE_BTN_CONFERMA = """
+    QPushButton {
+        background-color: #2563eb;
+        color: white;
+        font-weight: bold;
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 13px;
+        border: none;
+    }
+    QPushButton:hover {
+        background-color: #1d4ed8;
+    }
+"""
 # --- STILE PULSANTE ANNULLA (DIALOGO NOTA) ---
 STYLE_BTN_ANNULLA = """
     QPushButton {
         background-color: #e74c3c;
         color: white;
         font-weight: bold;
-        border-radius: 4px;
-        padding: 6px 14px;
+        border-radius: 8px;
+        padding: 10px;
         border: none;
     }
     QPushButton:hover {
@@ -286,6 +299,25 @@ BTN_ELIMINA_STYLE = """
     QPushButton:pressed {
         background-color: #b02a37;
     }
+    
+"""
+BTN_MESSAGGIO_STYLE = """
+    QPushButton {
+        background-color: #28a745; 
+        color: white; 
+        padding: 8px; 
+        font-weight: bold; 
+        font-size: 14px;
+        border-radius: 4px;
+        border: none;
+    }
+    QPushButton:hover { 
+        background-color: #198754; 
+    }
+    QPushButton:pressed {
+        background-color: #198754;
+    }
+    
 """
 
 # Bottone Connetti Drive
@@ -565,20 +597,6 @@ STYLE_LABEL_TOTALE = """
     }
 """
 
-STYLE_BTN_CONFERMA = """
-    QPushButton {
-        background-color: #2563eb;
-        color: white;
-        font-weight: bold;
-        border-radius: 8px;
-        padding: 10px;
-        font-size: 13px;
-        border: none;
-    }
-    QPushButton:hover {
-        background-color: #1d4ed8;
-    }
-"""
 
 STYLE_LABEL_TITOLO = "color: #2c3e50;"
 STYLE_LABEL_ELENCO = "font-weight: bold; color: #495057;"

@@ -233,24 +233,29 @@ class NuovoAppuntamentoWidget(QFrame):
         if nome_paziente:
             self._cerca_e_imposta_dati_cliente(nome_paziente)
 
-    def _cerca_e_imposta_dati_cliente(self, nome_paziente: str):
+    def _cerca_e_imposta_dati_cliente(self, nome_cliente: str):
         try:
             # 1. Gestione Telefono
-            if hasattr(db, "get_telefono_by_paziente"):
-                telefono = db.get_telefono_by_paziente(nome_paziente)
+            if hasattr(db, "get_telefono_by_cliente"):
+                telefono = db.get_telefono_by_cliente(nome_cliente)
                 if telefono:
                     self.input_telefono.setText(str(telefono))
 
             # 2. Gestione Operatore Automatico in base allo storico
-            if hasattr(db, "get_ultimo_operatore_by_paziente"):
-                operatore_frequente = db.get_ultimo_operatore_by_paziente(nome_paziente)
+            if hasattr(db, "get_ultimo_operatore_by_cliente"):
+                operatore_frequente = db.get_ultimo_operatore_by_cliente(nome_cliente)
                 if operatore_frequente:
-                    if operatore_frequente.lower() == "mario":
-                        self.rb_mario.setChecked(True)
-                    elif operatore_frequente.lower() == "daniela":
-                        self.rb_daniela.setChecked(True)
+                    op_str = operatore_frequente.strip().lower()
                     
-                    # Aggiorna gli orari disponibili in base all'operatore impostato automaticamente
+                    # Imposta il radio button corretto e FORZA l'aggiornamento visivo
+                    if op_str == "mario":
+                        self.rb_mario.setChecked(True)
+                        self.rb_mario.update()
+                    elif op_str == "daniela":
+                        self.rb_daniela.setChecked(True)
+                        self.rb_daniela.update()
+                    
+                    # 3. Aggiorna esplicitamente gli orari per l'operatore appena selezionato
                     self.aggiorna_orari_disponibili()
 
         except Exception as e:

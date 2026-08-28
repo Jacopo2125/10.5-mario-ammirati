@@ -3,7 +3,6 @@ import os
 import mysql.connector
 from config import DB_CONFIG
 
-
 def get_db_connection():
     """Restituisce una connessione attiva a MySQL usando DB_CONFIG o fallback su .env."""
     try:
@@ -16,10 +15,8 @@ def get_db_connection():
             database=os.getenv("DATABASE", ""),
         )
 
-
 # Alias per mantenere la compatibilità con chiamate legacy
 get_connection = get_db_connection
-
 
 def get_all_appuntamenti():
     """Recupera tutti gli appuntamenti ordinati per data e ora, formattando i tipi di dato."""
@@ -52,14 +49,11 @@ def get_all_appuntamenti():
         cursor.close()
         conn.close()
 
-
 # Alias fondamentale per la GUI
 get_appuntamenti = get_all_appuntamenti
 
-
 def is_orario_occupato(data, ora, operatore="Mario"):
     """Verifica direttamente nel DB se esiste già un appuntamento
-
     per la stessa data, ora e operatore.
     """
     conn = get_db_connection()
@@ -78,7 +72,6 @@ def is_orario_occupato(data, ora, operatore="Mario"):
         cursor.close()
         conn.close()
 
-
 def add_appuntamento(cliente, telefono, data, ora, note, operatore="Mario"):
     """Inserisce un nuovo appuntamento prevenendo i duplicati."""
     if is_orario_occupato(data, ora, operatore):
@@ -96,7 +89,6 @@ def add_appuntamento(cliente, telefono, data, ora, note, operatore="Mario"):
     finally:
         cursor.close()
         conn.close()
-
 
 def update_appuntamento(app_id, cliente, telefono, data, ora, note, operatore="Mario", totale=0.0):
     """Aggiorna un appuntamento esistente nel database MySQL salvando il prezzo totale."""
@@ -122,7 +114,6 @@ def update_appuntamento(app_id, cliente, telefono, data, ora, note, operatore="M
         cursor.close()
         conn.close()
 
-
 def delete_appuntamento(app_id):
     """Elimina un appuntamento tramite il suo ID."""
     conn = get_db_connection()
@@ -134,21 +125,23 @@ def delete_appuntamento(app_id):
         cursor.close()
         conn.close()
 
-
-def get_tutti_pazienti():
-    """Recupera l'elenco dei clienti per l'autocompletamento."""
+def get_tutti_pazienti(operatore=None):
+    """Recupera l'elenco dei clienti per l'autocompletamento, eventualmente filtrati per operatore."""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute(
-            "SELECT DISTINCT cliente FROM appuntamenti WHERE cliente IS NOT NULL AND cliente != ''"
-        )
+        if operatore:
+            query = "SELECT DISTINCT cliente FROM appuntamenti WHERE cliente IS NOT NULL AND cliente != '' AND LOWER(operatore) = LOWER(%s)"
+            cursor.execute(query, (operatore,))
+        else:
+            query = "SELECT DISTINCT cliente FROM appuntamenti WHERE cliente IS NOT NULL AND cliente != ''"
+            cursor.execute(query)
+            
         clienti = [row[0] for row in cursor.fetchall() if row[0]]
         return clienti
     finally:
         cursor.close()
         conn.close()
-
 
 def get_telefono_by_cliente(cliente_nome):
     """Cerca e restituisce l'ultimo numero di telefono per un cliente."""
@@ -169,11 +162,7 @@ def get_telefono_by_cliente(cliente_nome):
         cursor.close()
         conn.close()
 
-
-# 🛡️ Alias fondamentale: in questo modo se la GUI chiama get_telefono_by_paziente
-# funzionerà perfettamente senza generare errori di funzioni mancanti.
 get_telefono_by_paziente = get_telefono_by_cliente
-
 
 def get_ultimo_operatore_by_cliente(cliente_nome):
     """Restituisce l'operatore dell'ultimo appuntamento associato al cliente."""
@@ -193,7 +182,6 @@ def get_ultimo_operatore_by_cliente(cliente_nome):
     except Exception as e:
         print(f"Errore in get_ultimo_operatore_by_cliente: {e}")
     return None
-
 
 def aggiorna_prezzo_appuntamento(app_id, nuovo_prezzo):
     """Aggiorna il prezzo gestendo eventuali stringhe con simboli di valuta."""
