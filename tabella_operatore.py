@@ -1,9 +1,10 @@
+# tabella_operatore.py
 from datetime import datetime, timedelta, date
 import os
 import time
 import urllib.parse
 from playwright.sync_api import sync_playwright
-
+from style import FONT_INPUT, FONT_BUTTON
 from PySide6.QtCore import QDate, Qt, Signal, QSize, QPoint
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
@@ -36,6 +37,12 @@ class TabellaSingoloOperatoreWidget(QFrame):
     """Widget agenda a slot orari da 15 minuti per un singolo operatore."""
 
     richiedi_aggiornamento = Signal()
+    
+    # Segnale per comunicare il cambio data verso l'esterno
+    data_cambiata = Signal(QDate)
+    
+    # ➕ SEGNALE AGGIUNTIVO PER COMUNICARE L'ORARIO SELEZIONATO VERSO L'ESTERNO (es. form laterale)
+    orario_selezionato_esterno = Signal(str)
 
     def __init__(self, operatore_nome, parent=None):
         super().__init__(parent)
@@ -59,6 +66,40 @@ class TabellaSingoloOperatoreWidget(QFrame):
             t_curr += timedelta(minutes=15)
         return slots
 
+    def _mostra_messaggio(self, tipo, titolo, testo, bottoni=QMessageBox.StandardButton.Ok):
+        """Metodo di utilità per creare QMessageBox applicando FONT_SERVIZI se disponibile."""
+        box = QMessageBox(self)
+        box.setWindowTitle(titolo)
+        box.setText(testo)
+        box.setStandardButtons(bottoni)
+        
+        if tipo == "warning":
+            box.setIcon(QMessageBox.Warning)
+        elif tipo == "critical":
+            box.setIcon(QMessageBox.Critical)
+        elif tipo == "information":
+            box.setIcon(QMessageBox.Information)
+        elif tipo == "question":
+            box.setIcon(QMessageBox.Question)
+
+        if hasattr(style, "FONT_SERVIZI") and style.FONT_SERVIZI:
+            box.setFont(style.FONT_SERVIZI)
+            
+        return box.exec()
+
+    def _domanda_messaggio(self, titolo, testo):
+        """Metodo di utilità per QMessageBox.question che restituisce direttamente il bottone premuto."""
+        box = QMessageBox(self)
+        box.setWindowTitle(titolo)
+        box.setText(testo)
+        box.setIcon(QMessageBox.Question)
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        
+        if hasattr(style, "FONT_SERVIZI") and style.FONT_SERVIZI:
+            box.setFont(style.FONT_SERVIZI)
+            
+        return box.exec()
+
     def init_ui(self):
         right_layout = QVBoxLayout()
         self.setLayout(right_layout)
@@ -79,21 +120,18 @@ class TabellaSingoloOperatoreWidget(QFrame):
             self.lbl_mese_anno.setStyleSheet(style.LBL_MESE_ANNO_STYLE)
         self.lbl_mese_anno.setAlignment(Qt.AlignCenter)
         
-        # --- RENDERE CLICCABILE LA LABEL MESE/ANNO CON CALENDARIO A POP-UP ---
         self.lbl_mese_anno.setCursor(Qt.PointingHandCursor)
         self.lbl_mese_anno.setToolTip("Clicca per aprire il calendario e selezionare una data")
         
-        # Creazione del menu a tendina che conterrà il QCalendarWidget in stile pop-up
         self.menu_calendario = QMenu(self)
         
         self.calendar_widget = QCalendarWidget()
         self.calendar_widget.setGridVisible(False)
-        
-        # RIMUOVE L'INTESTAZIONE E LA COLONNA LATERALE (PRIMA COLONNA GRIGIA)
         self.calendar_widget.setHorizontalHeaderFormat(QCalendarWidget.NoHorizontalHeader)
         self.calendar_widget.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
         
         self.calendar_widget.setMinimumSize(QSize(500, 400))
+        self.calendar_widget.setFont(FONT_INPUT)
         if hasattr(style, "CALENDAR_POPUP_STYLE"):
             self.calendar_widget.setStyleSheet(style.CALENDAR_POPUP_STYLE)
         self.calendar_widget.setDateRange(QDate(1990, 1, 1), QDate(2499, 12, 31))
@@ -101,15 +139,11 @@ class TabellaSingoloOperatoreWidget(QFrame):
         oggi = QDate.currentDate()
         self.calendar_widget.setSelectedDate(oggi)
 
-        # Azione per inserire il widget del calendario dentro il QMenu
         action_calendar = QWidgetAction(self.menu_calendario)
         action_calendar.setDefaultWidget(self.calendar_widget)
         self.menu_calendario.addAction(action_calendar)
 
-        # Collega l'evento di click della label per mostrare il calendario pop-up
         self.lbl_mese_anno.mousePressEvent = self._mostra_calendario_popup
-        
-        # Quando l'utente seleziona una data nel calendario, aggiorniamo il filtro e chiudiamo il menu
         self.calendar_widget.selectionChanged.connect(self._data_selezionata_da_popup)
 
         header_cal.addStretch()
@@ -175,18 +209,21 @@ class TabellaSingoloOperatoreWidget(QFrame):
         azioni_layout = QHBoxLayout()
 
         btn_modifica = QPushButton("✏️ Modifica Appuntamento")
+        btn_modifica.setFont(FONT_BUTTON)  
         if hasattr(style, "BTN_MODIFICA_STYLE"):
             btn_modifica.setStyleSheet(style.BTN_MODIFICA_STYLE)
         btn_modifica.clicked.connect(self.modifica_appuntamento)
         azioni_layout.addWidget(btn_modifica)
 
         btn_elimina = QPushButton("🗑️ Elimina Appuntamento")
+        btn_elimina.setFont(FONT_BUTTON)  
         if hasattr(style, "BTN_ELIMINA_STYLE"):
             btn_elimina.setStyleSheet(style.BTN_ELIMINA_STYLE)
         btn_elimina.clicked.connect(self.elimina_appuntamento)
         azioni_layout.addWidget(btn_elimina)
 
         self.btn_whatsapp = QPushButton("💬 Invia Promemoria")
+        self.btn_whatsapp.setFont(FONT_BUTTON)  
         if hasattr(style, "BTN_MESSAGGIO_STYLE"):
             self.btn_whatsapp.setStyleSheet(style.BTN_MESSAGGIO_STYLE)
         self.btn_whatsapp.clicked.connect(self.invia_promemoria_giornalieri)
@@ -196,7 +233,6 @@ class TabellaSingoloOperatoreWidget(QFrame):
         self._aggiorna_stato_pulsante_whatsapp()
 
     def _mostra_calendario_popup(self, event):
-        """Mostra il calendario pop-up centrato esattamente sotto la label della data/mese."""
         if self.data_selezionata_filtro:
             qdate_corrente = QDate.fromString(self.data_selezionata_filtro, "yyyy-MM-dd")
             if qdate_corrente.isValid():
@@ -204,14 +240,12 @@ class TabellaSingoloOperatoreWidget(QFrame):
                 
         label_width = self.lbl_mese_anno.width()
         cal_width = 500  
-        
         shift_x = (label_width - cal_width) // 2
 
         punto_origine = self.lbl_mese_anno.mapToGlobal(QPoint(shift_x, self.lbl_mese_anno.height()))
         self.menu_calendario.exec(punto_origine)
 
     def _data_selezionata_da_popup(self):
-        """Gestisce la selezione della data dal calendario pop-up a tendina."""
         data_selezionata = self.calendar_widget.selectedDate()
         str_data = data_selezionata.toString("yyyy-MM-dd")
         self.lunedicorrente = data_selezionata.addDays(-(data_selezionata.dayOfWeek() - 1))
@@ -219,11 +253,8 @@ class TabellaSingoloOperatoreWidget(QFrame):
         self.seleziona_giorno_filtro(str_data)
         
     def mousePressEvent(self, event):
-        """Deseleziona la tabella se si fa clic al di fuori di essa."""
         super().mousePressEvent(event)
-        
         pos_tabella = self.table.mapFromGlobal(event.globalPosition().toPoint())
-        
         if not self.table.rect().contains(pos_tabella):
             self.table.clearSelection()
 
@@ -333,6 +364,10 @@ class TabellaSingoloOperatoreWidget(QFrame):
         self.data_selezionata_filtro = data_str
         self.aggiorna_striscia_settimanale()
         self.filtra_appuntamenti()
+        
+        qdate_obj = QDate.fromString(data_str, "yyyy-MM-dd")
+        if qdate_obj.isValid():
+            self.data_cambiata.emit(qdate_obj)
 
     def imposta_dati(self, appuntamenti):
         self.tutti_appuntamenti = [
@@ -460,12 +495,16 @@ class TabellaSingoloOperatoreWidget(QFrame):
                     db.aggiorna_prezzo_appuntamento(app_id, nuovo_prezzo)
                     self.richiedi_aggiornamento.emit()
                 except Exception as e:
-                    QMessageBox.critical(self, "Errore", f"Impossibile aggiornare il prezzo:\n{e}")
+                    self._mostra_messaggio("critical", "Errore", f"Impossibile aggiornare il prezzo:\n{e}")
             return
 
         item_riferimento = self.table.item(row, 0)
         if not item_riferimento:
             return
+
+        # ➕ EMETTE ANCHE L'ORARIO VERSO L'ESTERNO QUANDO CLICCHI SULLA RIGA DELLA TABELLA
+        ora_slot = item_riferimento.text()
+        self.orario_selezionato_esterno.emit(ora_slot)
 
         gia_selezionata = item_riferimento.isSelected()
         nuovo_stato = not gia_selezionata
@@ -483,10 +522,13 @@ class TabellaSingoloOperatoreWidget(QFrame):
             return
 
         app_data = item_riferimento.data(Qt.UserRole)
+        ora_slot = item_riferimento.text()
+
+        # Emette l'orario anche sul doppio clic
+        self.orario_selezionato_esterno.emit(ora_slot)
 
         # Se lo slot è libero, apre direttamente il dialogo per il nuovo appuntamento
         if app_data is None:
-            ora_slot = item_riferimento.text()
             dialog = DialogNuovoAppuntamento(
                 operatore=self.operatore_nome,
                 data=self.data_selezionata_filtro,
@@ -519,30 +561,30 @@ class TabellaSingoloOperatoreWidget(QFrame):
                 db.aggiorna_prezzo_appuntamento(app_id, nuovo_prezzo)
                 self.richiedi_aggiornamento.emit()
             except Exception as e:
-                QMessageBox.critical(self, "Errore", f"Impossibile aggiornare il prezzo:\n{e}")
+                self._mostra_messaggio("critical", "Errore", f"Impossibile aggiornare il prezzo:\n{e}")
 
     def modifica_appuntamento(self):
         selected_rows = self.table.selectionModel().selectedRows()
         num_selezionate = len(selected_rows)
 
         if num_selezionate == 0:
-            QMessageBox.warning(self, "Attenzione", "Seleziona un appuntamento da modificare.")
+            self._mostra_messaggio("warning", "Attenzione", "Seleziona un appuntamento da modificare.")
             return
 
         if num_selezionate > 1:
-            QMessageBox.warning(self, "Attenzione", "Puoi modificare un solo appuntamento alla volta.")
+            self._mostra_messaggio("warning", "Attenzione", "Puoi modificare un solo appuntamento alla volta.")
             return
 
         selected_row = selected_rows[0].row()
         item_riferimento = self.table.item(selected_row, 0)
         
         if not item_riferimento:
-            QMessageBox.warning(self, "Attenzione", "Riga selezionata non valida.")
+            self._mostra_messaggio("warning", "Attenzione", "Riga selezionata non valida.")
             return
 
         app_data = item_riferimento.data(Qt.UserRole)
         if not app_data:
-            QMessageBox.warning(self, "Attenzione", "Lo slot selezionato è libero. Scegli un appuntamento esistente.")
+            self._mostra_messaggio("warning", "Attenzione", "Lo slot selezionato è libero. Scegli un appuntamento esistente.")
             return
 
         dialog = DialogModificaAppuntamento(app_data, parent=self)
@@ -552,22 +594,20 @@ class TabellaSingoloOperatoreWidget(QFrame):
     def elimina_appuntamento(self):
         selected_row = self.table.currentRow()
         if selected_row < 0:
-            QMessageBox.warning(self, "Attenzione", "Seleziona prima uno slot dalla tabella!")
+            self._mostra_messaggio("warning", "Attenzione", "Seleziona prima uno slot dalla tabella!")
             return
 
         app_data = self.table.item(selected_row, 0).data(Qt.UserRole)
         if not app_data:
-            QMessageBox.information(self, "Slot Libero", "Lo slot selezionato è già libero!")
+            self._mostra_messaggio("information", "Slot Libero", "Lo slot selezionato è già libero!")
             return
 
         app_id = app_data["id"]
         cliente = app_data["cliente"]
 
-        conferma = QMessageBox.question(
-            self,
+        conferma = self._domanda_messaggio(
             "Conferma Eliminazione",
-            f"Sei sicuro di voler eliminare l'appuntamento di '{cliente}'?",
-            QMessageBox.Yes | QMessageBox.No,
+            f"Sei sicuro di voler eliminare l'appuntamento di '{cliente}'?"
         )
 
         if conferma == QMessageBox.Yes:
@@ -575,12 +615,12 @@ class TabellaSingoloOperatoreWidget(QFrame):
                 db.delete_appuntamento(app_id)
                 self.richiedi_aggiornamento.emit()
             except Exception as e:
-                QMessageBox.critical(self, "Errore Eliminazione", f"Errore durante la cancellazione:\n{e}")
+                self._mostra_messaggio("critical", "Errore Eliminazione", f"Errore durante la cancellazione:\n{e}")
     
     def invia_promemoria_giornalieri(self):
         items_selezionati = self.table.selectedItems()
         if not items_selezionati:
-            QMessageBox.warning(self, "Nessuna Selezione", "Seleziona prima gli appuntamenti dalla tabella.")
+            self._mostra_messaggio("warning", "Nessuna Selezione", "Seleziona prima gli appuntamenti dalla tabella.")
             return
 
         righe_uniche = sorted(list(set(item.row() for item in items_selezionati)))
@@ -593,14 +633,12 @@ class TabellaSingoloOperatoreWidget(QFrame):
                     app_selezionati.append(app_data)
 
         if not app_selezionati:
-            QMessageBox.warning(self, "Nessun Appuntamento", "Le righe selezionate non contengono appuntamenti validi.")
+            self._mostra_messaggio("warning", "Nessun Appuntamento", "Le righe selezionate non contengono appuntamenti validi.")
             return
 
-        conferma = QMessageBox.question(
-            self,
-            "Promemoria WhatsApp Automatico",
-            f"Verranno inviati automaticamente i messaggi WhatsApp tramite Playwright per {len(app_selezionati)} clienti. Vuoi procedere?",
-            QMessageBox.Yes | QMessageBox.No
+        conferma = self._domanda_messaggio(
+            "Invio Promemoria WhatsApp",
+            f"Stai per inviare i promemoria automatici via WhatsApp a {len(app_selezionati)} clienti. Desideri procedere?"
         )
 
         if conferma != QMessageBox.Yes:
@@ -707,7 +745,8 @@ class TabellaSingoloOperatoreWidget(QFrame):
 
                 browser.close()
 
-            QMessageBox.information(self, "Completato", "Tutti i promemoria WhatsApp sono stati inviati automaticamente con successo!")
+            self._mostra_messaggio("information", "Completato", "Tutti i promemoria WhatsApp sono stati inviati automaticamente con successo!")
 
         except Exception as e:
-            QMessageBox.critical(self, "Errore Playwright", f"Si è verificato un errore nell'avvio del browser:\n{e}")
+            # 🛠️ CORRETTO: Passati i 3 parametri richiesti (tipo, titolo, testo)
+            self._mostra_messaggio("critical", "Errore Playwright", f"Si è verificato un errore nell'avvio del browser:\n{e}")

@@ -18,9 +18,11 @@ FONT_DAY_NAME.setWeight(QFont.Weight.Bold)
 FONT_FORM = QFont("Segoe UI", 12)
 FONT_FORM.setWeight(QFont.Weight.Bold)
 
-FONT_INPUT = QFont("Segoe UI", 12)
+FONT_INPUT = QFont("Segoe UI", 14)
 FONT_SERVIZI = QFont("Segoe UI", 12)
 
+FONT_BUTTON = QFont("Segoe UI", 13)
+FONT_BUTTON.setWeight(QFont.Weight.Bold)
 
 COLOR_ACCENT = "#000000"
 COLOR_BORDER = "#dfe6e9"
@@ -251,7 +253,6 @@ BTN_SALVA_STYLE = """
         color: white; 
         padding: 10px; 
         font-weight: bold; 
-        font-size: 14px;
         border-radius: 4px;
         border: none;
     }
@@ -270,7 +271,6 @@ BTN_MODIFICA_STYLE = """
         color: white; 
         padding: 8px; 
         font-weight: bold; 
-        font-size: 14px;
         border-radius: 4px;
         border: none;
     }
@@ -289,7 +289,6 @@ BTN_ELIMINA_STYLE = """
         color: white; 
         padding: 8px; 
         font-weight: bold; 
-        font-size: 14px;
         border-radius: 4px;
         border: none;
     }
@@ -307,7 +306,6 @@ BTN_MESSAGGIO_STYLE = """
         color: white; 
         padding: 8px; 
         font-weight: bold; 
-        font-size: 14px;
         border-radius: 4px;
         border: none;
     }
@@ -380,16 +378,11 @@ DAY_BTN_NORMAL_STYLE = """
 """
 # --- Stile Calendario Popup (QDateEdit) ---
 CALENDAR_POPUP_STYLE = """
-    QCalendarWidget QWidget {
-        font-size: 14px;
-    }
     QCalendarWidget QAbstractItemView {
-        font-size: 14px;
         selection-background-color: #0d6efd;
         selection-color: #ffffff;
     }
     QCalendarWidget QToolButton {
-        font-size: 14px;
         icon-size: 24px 24px;
     }
     /* Rimuove la freccia/triangolino dal menu del mese e dell'anno */
@@ -408,7 +401,6 @@ CALENDAR_POPUP_STYLE = """
     QMenu.AnnoMenu QListWidget {
         background: transparent;
         border: none;
-        font-size: 14px;
         outline: none;
     }
     QMenu.AnnoMenu QListWidget::item {

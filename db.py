@@ -144,16 +144,15 @@ def get_tutti_pazienti(operatore=None):
         conn.close()
 
 def get_telefono_by_cliente(cliente_nome):
-    """Cerca e restituisce l'ultimo numero di telefono per un cliente."""
+    """Cerca e restituisce l'ultimo numero di telefono per un cliente usando una ricerca parziale."""
     if not cliente_nome:
         return ""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute(
-            "SELECT telefono FROM appuntamenti WHERE cliente = %s ORDER BY id DESC LIMIT 1",
-            (cliente_nome.strip(),),
-        )
+        # Usiamo LIKE con i wildcard '%' per trovare il cliente anche se digiti solo il nome
+        query = "SELECT telefono FROM appuntamenti WHERE cliente LIKE %s ORDER BY id DESC LIMIT 1"
+        cursor.execute(query, (f"%{cliente_nome.strip()}%",))
         res = cursor.fetchone()
         if res and res[0] is not None:
             return str(res[0]).strip()
@@ -162,17 +161,15 @@ def get_telefono_by_cliente(cliente_nome):
         cursor.close()
         conn.close()
 
-get_telefono_by_paziente = get_telefono_by_cliente
-
 def get_ultimo_operatore_by_cliente(cliente_nome):
-    """Restituisce l'operatore dell'ultimo appuntamento associato al cliente."""
+    """Restituisce l'operatore dell'ultimo appuntamento associato al cliente (ricerca parziale)."""
     if not cliente_nome:
         return None
     try:
         conn = get_connection()
         cursor = conn.cursor()
-        query = "SELECT operatore FROM appuntamenti WHERE cliente = %s ORDER BY data_appuntamento DESC, ora_appuntamento DESC LIMIT 1"
-        cursor.execute(query, (cliente_nome.strip(),))
+        query = "SELECT operatore FROM appuntamenti WHERE cliente LIKE %s ORDER BY data_appuntamento DESC, ora_appuntamento DESC LIMIT 1"
+        cursor.execute(query, (f"%{cliente_nome.strip()}%",))
         result = cursor.fetchone()
         cursor.close()
         conn.close()

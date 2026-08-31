@@ -1,47 +1,15 @@
-2026/08/27-12:09:31.195 20fc Reusing MANIFEST C:\Users\pc\10.5_marioammirati\whatsapp_session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
-2026/08/27-12:09:31.196 20fc Recovering log #563
-2026/08/27-12:09:31.218 20fc Reusing old log C:\Users\pc\10.5_marioammirati\whatsapp_session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/000563.log 
-2026/08/27-12:09:35.840 20fc Level-0 table #581: started
-2026/08/27-12:09:35.858 20fc Level-0 table #581: 1128394 bytes OK
-2026/08/27-12:09:35.858 20fc Delete type=0 #563
-2026/08/27-12:09:35.995 4300 Compacting 1@0 + 0@1 files
-2026/08/27-12:09:36.014 4300 Generated table #582@0: 29028 keys, 547346 bytes
-2026/08/27-12:09:36.015 4300 Generated table #583@0: 103 keys, 11857 bytes
-2026/08/27-12:09:36.016 4300 Compacted 1@0 + 0@1 files => 559203 bytes
-2026/08/27-12:09:36.016 4300 compacted to: files[ 0 2 15 0 0 0 0 ]
-2026/08/27-12:09:36.016 4300 Delete type=2 #581
-2026/08/27-12:09:36.587 20fc Compacting 1@1 + 10@2 files
-2026/08/27-12:09:36.604 20fc Generated table #584@1: 1511 keys, 2113624 bytes
-2026/08/27-12:09:36.656 20fc Generated table #585@1: 100933 keys, 2253693 bytes
-2026/08/27-12:09:36.702 20fc Generated table #586@1: 106248 keys, 2259709 bytes
-2026/08/27-12:09:36.749 20fc Generated table #587@1: 92061 keys, 2245075 bytes
-2026/08/27-12:09:36.793 20fc Generated table #588@1: 59761 keys, 2227509 bytes
-2026/08/27-12:09:36.817 20fc Generated table #589@1: 23931 keys, 2171429 bytes
-2026/08/27-12:09:36.836 20fc Generated table #590@1: 2908 keys, 2148013 bytes
-2026/08/27-12:09:36.859 20fc Generated table #591@1: 3409 keys, 2151627 bytes
-2026/08/27-12:09:36.881 20fc Generated table #592@1: 15199 keys, 2167157 bytes
-2026/08/27-12:09:36.921 20fc Generated table #593@1: 33615 keys, 2255485 bytes
-2026/08/27-12:09:36.924 20fc Generated table #594@1: 991 keys, 156386 bytes
-2026/08/27-12:09:36.924 20fc Compacted 1@1 + 10@2 files => 22149707 bytes
-2026/08/27-12:09:36.924 20fc compacted to: files[ 0 1 16 0 0 0 0 ]
-2026/08/27-12:09:36.925 20fc Delete type=2 #567
-2026/08/27-12:09:36.925 20fc Delete type=2 #568
-2026/08/27-12:09:36.925 20fc Delete type=2 #569
-2026/08/27-12:09:36.925 20fc Delete type=2 #570
-2026/08/27-12:09:36.925 20fc Delete type=2 #571
-2026/08/27-12:09:36.925 20fc Delete type=2 #572
-2026/08/27-12:09:36.925 20fc Delete type=2 #573
-2026/08/27-12:09:36.925 20fc Delete type=2 #574
-2026/08/27-12:09:36.925 20fc Delete type=2 #575
-2026/08/27-12:09:36.925 20fc Delete type=2 #576
-2026/08/27-12:09:36.925 20fc Delete type=2 #582
-2026/08/27-12:09:41.854 20fc Compacting 1@1 + 5@2 files
-2026/08/27-12:09:41.880 20fc Generated table #595@1: 19084 keys, 1495891 bytes
-2026/08/27-12:09:41.880 20fc Compacted 1@1 + 5@2 files => 1495891 bytes
-2026/08/27-12:09:41.880 20fc compacted to: files[ 0 0 12 0 0 0 0 ]
-2026/08/27-12:09:41.880 20fc Delete type=2 #525
-2026/08/27-12:09:41.880 20fc Delete type=2 #542
-2026/08/27-12:09:41.880 20fc Delete type=2 #559
-2026/08/27-12:09:41.880 20fc Delete type=2 #577
-2026/08/27-12:09:41.880 20fc Delete type=2 #578
-2026/08/27-12:09:41.880 20fc Delete type=2 #583
+2026/08/31-12:14:04.875 4aec Reusing MANIFEST C:\Users\pc\10.5_marioammirati\whatsapp_session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/08/31-12:14:04.875 4aec Recovering log #1287
+2026/08/31-12:14:04.904 4aec Reusing old log C:\Users\pc\10.5_marioammirati\whatsapp_session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/001287.log 
+2026/08/31-12:14:04.905 4aec Delete type=2 #1285
+2026/08/31-12:14:04.905 4aec Delete type=2 #1286
+2026/08/31-12:14:04.905 4aec Delete type=2 #1288
+2026/08/31-12:14:09.305 4aec Level-0 table #1294: started
+2026/08/31-12:14:09.322 4aec Level-0 table #1294: 1197745 bytes OK
+2026/08/31-12:14:09.323 4aec Delete type=0 #1287
+2026/08/31-12:14:09.325 4aec Compacting 1@1 + 3@2 files
+2026/08/31-12:14:09.369 4aec Generated table #1295@1: 60041 keys, 2216433 bytes
+2026/08/31-12:14:09.398 4aec Generated table #1296@1: 13706 keys, 2186419 bytes
+2026/08/31-12:14:09.408 4aec Generated table #1297@1: 8122 keys, 562102 bytes
+2026/08/31-12:14:09.408 4aec Compacted 1@1 + 3@2 files => 4964954 bytes
+2026/08/31-12:14:09.409 4aec compacted to: files[ 0 0 3 0 0 0 0 ]

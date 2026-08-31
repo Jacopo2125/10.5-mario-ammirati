@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 
 import db
 import style
-from style import FONT_FORM, FONT_INPUT
+from style import FONT_FORM, FONT_INPUT,FONT_BUTTON
 
 
 class DialogModificaAppuntamento(QDialog):
@@ -35,7 +35,7 @@ class DialogModificaAppuntamento(QDialog):
     def __init__(self, dati_appuntamento, parent=None):
         super().__init__(parent)
         self.setWindowTitle("✏️ Modifica Appuntamento")
-        self.setFixedSize(1000, 650)  
+        self.setFixedSize(1000, 690)  
         
         self.dati = dati_appuntamento
         self.init_ui()
@@ -115,6 +115,7 @@ class DialogModificaAppuntamento(QDialog):
 
         calendar = self.input_data.calendarWidget()
         calendar.setMinimumSize(QSize(500, 400))
+        calendar.setFont(FONT_INPUT)
         calendar.setStyleSheet(style.CALENDAR_POPUP_STYLE)
         calendar.setDateRange(QDate(1990, 1, 1), QDate(2499, 12, 31))
 
@@ -133,6 +134,13 @@ class DialogModificaAppuntamento(QDialog):
 
         self.combo_ora = QComboBox()
         self.combo_ora.setFont(FONT_INPUT)
+        
+        # Forza il menu a tendina a rispettare i limiti dello schermo/finestra
+        self.combo_ora.setMaxVisibleItems(9)
+        view = self.combo_ora.view()
+        if view and view.window():
+            view.window().setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+
         self.combo_ora.setStyleSheet("""
             QComboBox::drop-down {
                 subcontrol-origin: padding;
@@ -186,11 +194,12 @@ class DialogModificaAppuntamento(QDialog):
         self.input_note = QTextEdit()
         self.input_note.setFont(FONT_INPUT)
         self.input_note.setPlainText(str(self.dati.get("note", "")))
-        self.input_note.setMaximumHeight(250)
+        self.input_note.setMaximumHeight(1000)
         form_layout.addWidget(self.input_note)
 
         # --- PULSANTE SALVA ---
         self.btn_salva = QPushButton("💾 Salva Modifiche")
+        self.btn_salva.setFont(FONT_BUTTON)
         self.btn_salva.setStyleSheet(style.BTN_SALVA_STYLE)
         self.btn_salva.clicked.connect(self.salva)
         form_layout.addWidget(self.btn_salva)

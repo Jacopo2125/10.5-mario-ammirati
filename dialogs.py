@@ -1,5 +1,5 @@
 # dialogs.py
-from PySide6.QtCore import Qt, QStringListModel
+from PySide6.QtCore import Qt, QStringListModel, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QVBoxLayout,
@@ -17,6 +17,9 @@ from servizio import DialogSelezioneServizi
 
 class DialogNuovoAppuntamento(QDialog):
     """Finestra di dialogo per inserire nome, cognome e telefono quando si clicca su uno slot libero."""
+    
+    # 📡 Segnale emesso quando l'appuntamento viene salvato con successo (passa nome cliente e telefono)
+    appuntamento_aggiunto = Signal(str, str)
     
     def __init__(self, operatore, data, ora, parent=None):
         super().__init__(parent)
@@ -39,7 +42,7 @@ class DialogNuovoAppuntamento(QDialog):
             pass
 
         self.setWindowTitle(f"Nuovo Appuntamento - {operatore} ({data_formattata} ore {ora})")
-        self.setFixedSize(400, 220)
+        self.setFixedSize(400, 280)  # Altezza aumentata per fare spazio al campo orario
         
         self.operatore = operatore
         self.data = data
@@ -66,10 +69,22 @@ class DialogNuovoAppuntamento(QDialog):
         self.completer.setFilterMode(Qt.MatchContains)
         self.input_nome_cognome.setCompleter(self.completer)
         
+        # APPLICAZIONE DEL FONT_TENDINA (Forziamo la creazione del popup se necessario)
+        if hasattr(style, "FONT_TENDINA"):
+            popup = self.completer.popup()
+            if popup:
+                popup.setFont(style.FONT_INPUT)
+        
         # Connessioni per gestire la selezione o la fine scrittura
         self.completer.activated.connect(self._on_cliente_selezionato)
-        if self.completer.popup():
-            self.completer.popup().clicked.connect(self._on_popup_cliccato)
+        
+        # Se il popup esiste già, connettiamo il click, altrimenti lo gestiamo in modo sicuro
+        popup_view = self.completer.popup()
+        if popup_view:
+            popup_view.clicked.connect(self._on_popup_cliccato)
+            if hasattr(style, "FONT_TENDINA"):
+                popup_view.setFont(style.FONT_INPUT)
+                
         self.input_nome_cognome.editingFinished.connect(self._auto_compila_telefono)
 
         # --- ETICHETTA E CAMPO TELEFONO ---
@@ -82,13 +97,26 @@ class DialogNuovoAppuntamento(QDialog):
         self.input_telefono.setPlaceholderText("es. 333 123 4567")
         if hasattr(style, "FONT_INPUT"):
             self.input_telefono.setFont(style.FONT_INPUT)
+
+        # --- ETICHETTA E CAMPO ORARIO ---
+        label_orario = QLabel("Orario:")
+        if hasattr(style, "FONT_FORM"):
+            label_orario.setFont(style.FONT_FORM)
+        label_orario.setStyleSheet("margin-top: 4px; margin-bottom: -4px;")
+            
+        self.input_orario = QLineEdit()
+        self.input_orario.setText(str(ora))  # Pre-imposta l'orario dello slot cliccato
+        if hasattr(style, "FONT_INPUT"):
+            self.input_orario.setFont(style.FONT_INPUT)
             
         layout.addWidget(label_nome)
         layout.addWidget(self.input_nome_cognome)
         layout.addWidget(label_telefono)
         layout.addWidget(self.input_telefono)
+        layout.addWidget(label_orario)
+        layout.addWidget(self.input_orario)
         
-        layout.addSpacing(6) # Spaziatura extra prima dei pulsanti
+        layout.addSpacing(6)  # Spaziatura extra prima dei pulsanti
         
         btn_layout = QHBoxLayout()
         btn_annulla = QPushButton("Annulla")
@@ -114,9 +142,14 @@ class DialogNuovoAppuntamento(QDialog):
         """Carica dal database la lista dei pazienti/clienti filtrata per l'operatore corrente."""
         try:
             if hasattr(db, "get_tutti_pazienti"):
-                # Passa l'operatore corrente alla funzione del database
                 pazienti = db.get_tutti_pazienti(self.operatore)
                 self.completer.setModel(QStringListModel(pazienti, self))
+                
+                if hasattr(style, "FONT_INPUT"):
+                    popup = self.completer.popup()
+                    if popup:
+                        popup.setFont(style.FONT_INPUT)
+                        
         except Exception as e:
             print(f"Errore caricamento lista clienti nel Dialog: {e}")
 
@@ -151,22 +184,58 @@ class DialogNuovoAppuntamento(QDialog):
     def salva(self):
         cliente = self.input_nome_cognome.text().strip()
         telefono = self.input_telefono.text().strip()
+        ora_corrente = self.input_orario.text().strip()  # Legge l'orario (eventualmente modificato dall'utente)
         
         if not cliente:
             QMessageBox.warning(self, "Attenzione", "Il campo 'Nome e Cognome Cliente' è obbligatorio.")
             return
             
         try:
+            # Controllo se l'orario è già occupato per questo operatore in questa data
+            orari_occupati = set()
+            fn_get = getattr(db, "get_appuntamenti", getattr(db, "get_all_appuntamenti", None))
+            if fn_get:
+                appuntamenti = fn_get()
+                for app in appuntamenti:
+                    if isinstance(app, dict):
+                        app_data = str(app.get("data_appuntamento", "")).strip()
+                        app_op = str(app.get("operatore", "")).strip()
+                        app_ora = str(app.get("ora_appuntamento", "")).strip()
+                    else:
+                        app_data = str(app[3]).strip() if len(app) > 3 else ""
+                        app_ora = str(app[4]).strip() if len(app) > 4 else ""
+                        app_op = str(app[6]).strip() if len(app) > 6 else ""
+
+                    # Normalizzazione orario (es. "09:00:00" -> "09:00")
+                    if len(app_ora) >= 5:
+                        app_ora = app_ora[:5]
+
+                    if not app_op:
+                        app_op = "Mario"
+
+                    if str(app_data) == str(self.data) and app_op.lower() == self.operatore.lower():
+                        orari_occupati.add(app_ora)
+
+            if ora_corrente in orari_occupati:
+                QMessageBox.critical(
+                    self, 
+                    "Errore", 
+                    "Questo orario è già occupato, scegli un'altra ora!"
+                )
+                return
+
             db.add_appuntamento(
                 cliente=cliente,
                 telefono=telefono,
                 data=self.data,
-                ora=self.ora,
+                ora=ora_corrente,  # Usa il valore del campo di input
                 note="",
                 operatore=self.operatore
             )
+            
+            # 📡 Emetti il segnale con i dati salvati prima di chiudere la finestra
+            self.appuntamento_aggiunto.emit(cliente, telefono)
+            
             self.accept()
         except Exception as e:
             QMessageBox.critical(self, "Errore", f"Impossibile salvare l'appuntamento:\n{e}")
-
-

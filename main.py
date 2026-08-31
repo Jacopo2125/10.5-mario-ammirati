@@ -43,6 +43,9 @@ class MarioammiratiApp(QMainWindow):
         self.tabs.addTab(self.tab_pazienti, "👥 Tabella Pazienti")
         self.tabs.addTab(self.tab_cartella_cliente, "📁 Cartella Cliente")
         self.tabs.addTab(self.tab_prodotti, "📦 Listino Prodotti")
+        
+        if hasattr(style, "FONT_BUTTON"):
+            self.tabs.setFont(style.FONT_BUTTON)
 
         self.init_tab_appuntamenti()
         self.init_tab_pazienti()
@@ -51,7 +54,7 @@ class MarioammiratiApp(QMainWindow):
 
         self.carica_appuntamenti()
 
-        # Timer per Auto-Refresh (Sincronizzazione automatica)
+        # Timer per Auto-Refresh (Sincronizzazione automatica ogni 10 secondi)
         self.timer_refresh = QTimer(self)
         self.timer_refresh.setInterval(10000)
         self.timer_refresh.timeout.connect(self.carica_appuntamenti)
@@ -67,7 +70,34 @@ class MarioammiratiApp(QMainWindow):
 
         self.tabella_cliente = TabellaClienteWidget()
         self.tabella_cliente.richiedi_aggiornamento.connect(self.carica_appuntamenti)
+        
+        # --- COLLEGAMENTI PER LA SINCRONIZZAZIONE (DATA E OPERATORE) ---
+        if hasattr(self.tabella_cliente, "data_selezionata_cambiata"):
+            self.tabella_cliente.data_selezionata_cambiata.connect(self.form_nuovo_appuntamento.imposta_data_esterna)
+            
+        if hasattr(self.tabella_cliente, "operatore_selezionato_cambiato"):
+            self.tabella_cliente.operatore_selezionato_cambiato.connect(self.form_nuovo_appuntamento.imposta_operatore_esterno)
+        # -------------------------------------------------------------
+
+        # --- COLLEGAMENTO PER LO SLOT LIBERO CLICCATO ---
+        if hasattr(self.tabella_cliente, "segnale_slot_cliccato"):
+            self.tabella_cliente.segnale_slot_cliccato.connect(self.form_nuovo_appuntamento.imposta_orario_esterno)
+        elif hasattr(self.tabella_cliente, "tableWidget"):
+            self.tabella_cliente.tableWidget.cellClicked.connect(self._gestisci_click_slot)
+        # -------------------------------------------------------------
+
         layout_principale.addWidget(self.tabella_cliente, stretch=2)
+
+    def _gestisci_click_slot(self, row, column):
+        """Metodo di supporto per catturare il click diretto sulla tabella slot se esposta"""
+        try:
+            item = self.tabella_cliente.tableWidget.item(row, column)
+            if item and item.text():
+                orario = item.text().strip()
+                if hasattr(self.form_nuovo_appuntamento, "imposta_orario_esterno"):
+                    self.form_nuovo_appuntamento.imposta_orario_esterno(orario)
+        except Exception as e:
+            print(f"Errore gestione click slot: {e}")
 
     def init_tab_pazienti(self):
         layout = QVBoxLayout()
@@ -89,7 +119,7 @@ class MarioammiratiApp(QMainWindow):
         layout.addWidget(self.listino_prodotti_widget)
 
     def carica_appuntamenti(self):
-        """Esegue la query sul DB e aggiorna tutto in sincronia."""
+        """Esegue la query sul DB e aggiorna tutti i widget e le viste in sincronia."""
         try:
             tutti_appuntamenti = db.get_all_appuntamenti()
 
@@ -97,8 +127,10 @@ class MarioammiratiApp(QMainWindow):
             self.tabella_pazienti.imposta_dati(tutti_appuntamenti)
             self.cartella_cliente_widget.aggiorna_dati_automatico(tutti_appuntamenti)
 
-            if hasattr(self.form_nuovo_appuntamento, "carica_orari_disponibili"):
-                self.form_nuovo_appuntamento.carica_orari_disponibili()
+            if hasattr(self.form_nuovo_appuntamento, "aggiorna_tutto"):
+                self.form_nuovo_appuntamento.aggiorna_tutto()
+            elif hasattr(self.form_nuovo_appuntamento, "aggiorna_orari_disponibili"):
+                self.form_nuovo_appuntamento.aggiorna_orari_disponibili()
 
         except Exception as e:
             print(f"Errore aggiornamento dati: {e}")
