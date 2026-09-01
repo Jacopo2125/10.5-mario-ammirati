@@ -126,13 +126,26 @@ class ListinoProdottiApp(QMainWindow):
         self.btn_upload.clicked.connect(self.carica_file)
         actions_layout.addWidget(self.btn_upload)
 
+        # --- BARRA DI RICERCA ORIZZONTALE (Stile Cartella Cliente) ---
+        search_layout = QHBoxLayout()
+        search_layout.setContentsMargins(0, 0, 0, 0)
+        search_layout.setSpacing(6)
+
+        lbl_cerca = QLabel("🔍 Cerca:")
+        if FONT_INPUT:
+            lbl_cerca.setFont(FONT_INPUT)
+        search_layout.addWidget(lbl_cerca)
+
         self.search_box = QLineEdit()
         self.search_box.setStyleSheet(STYLE_LINE_EDIT)
         self.search_box.setFont(FONT_INPUT)
-        self.search_box.setPlaceholderText("🔍 Cerca prodotto per nome o descrizione...")
+        self.search_box.setPlaceholderText("Cerca prodotto per nome o descrizione...")
+        self.search_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.search_box.textChanged.connect(self.filtra_prodotti)
         self.search_box.setEnabled(False)
-        actions_layout.addWidget(self.search_box)
+        search_layout.addWidget(self.search_box)
+
+        actions_layout.addLayout(search_layout)
 
         main_layout.addLayout(actions_layout)
 

@@ -1,8 +1,10 @@
 import sys
+import os
 import db
 import style
 from nuovo_appuntamento import NuovoAppuntamentoWidget
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -11,6 +13,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QVBoxLayout,
     QWidget,
+    QLabel,
 )
 from tabella_cliente import TabellaClienteWidget
 from tutti_pazienti import TuttiPazientiWidget
@@ -25,14 +28,49 @@ class MarioammiratiApp(QMainWindow):
         self.setWindowTitle("10.5 - MARIO AMMIRATI")
         self.resize(1150, 700)
 
+        # Widget centrale principale che conterrà l'header con il logo e i tab
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+        
+        main_layout = QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(10, 10, 10, 10)
+        main_layout.setSpacing(10)
+
+        # --- CREAZIONE HEADER PROFESSIONALE CON LOGO CENTRATO E BORDER-RADIUS ---
+        header_layout = QHBoxLayout()
+        header_layout.setContentsMargins(5, 5, 5, 5)
+
+        # Logo aziendale
+        self.label_logo = QLabel()
+        logo_path = os.path.join("image", "logo_10.5.jpg")
+        
+        if os.path.exists(logo_path):
+            pixmap = QPixmap(logo_path)
+            # Ridimensiona il logo mantenendo le proporzioni (es. altezza fissa di 110 pixel)
+            pixmap_scaled = pixmap.scaledToHeight(60, Qt.SmoothTransformation)
+            self.label_logo.setPixmap(pixmap_scaled)
+            
+            # Necessario per fare in modo che il border-radius tagli correttamente l'immagine pixmap
+            self.label_logo.setScaledContents(False)
+        else:
+            self.label_logo.setText("<b>10.5 MARIO AMMIRATI</b>")
+            
+        # Per centrare il logo, aggiungiamo uno stretch a sinistra e uno a destra
+        header_layout.addStretch()
+        header_layout.addWidget(self.label_logo)
+        header_layout.addStretch()
+
+        # Aggiungiamo l'header al layout principale
+        main_layout.addLayout(header_layout)
+        # ---------------------------------------------
+
+        # Tab Widget principale
         self.tabs = QTabWidget()
 
         if hasattr(style, "FONT_FORM"):
             self.tabs.tabBar().setFont(style.FONT_FORM)
         if hasattr(style, "TAB_WIDGET_STYLE"):
             self.tabs.setStyleSheet(style.TAB_WIDGET_STYLE)
-
-        self.setCentralWidget(self.tabs)
 
         self.tab_appuntamenti = QWidget()
         self.tab_pazienti = QWidget()
@@ -46,6 +84,9 @@ class MarioammiratiApp(QMainWindow):
         
         if hasattr(style, "FONT_BUTTON"):
             self.tabs.setFont(style.FONT_BUTTON)
+
+        # Aggiungiamo le schede sotto l'header
+        main_layout.addWidget(self.tabs)
 
         self.init_tab_appuntamenti()
         self.init_tab_pazienti()

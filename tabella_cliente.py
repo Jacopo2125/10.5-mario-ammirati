@@ -14,7 +14,7 @@ class TabellaClienteWidget(QFrame):
     data_selezionata_cambiata = Signal(QDate)
     operatore_selezionato_cambiato = Signal(str)
     
-    # 🆕 SEGNALE PER LO SLOT CLICCATO (Propaga l'orario all'esterno)
+    #  SEGNALE PER LO SLOT CLICCATO (Propaga l'orario all'esterno)
     segnale_slot_cliccato = Signal(str)
 
     def __init__(self, parent=None):

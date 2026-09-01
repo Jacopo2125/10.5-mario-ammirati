@@ -31,7 +31,8 @@ from dialogs import DialogNuovoAppuntamento
 from widgets_utili import SettimanaWidget
 from modifica_appuntamento import DialogModificaAppuntamento
 from servizio import DialogSelezioneServizi
-
+from PySide6.QtGui import QIcon
+from PySide6.QtCore import QSize
 
 class TabellaSingoloOperatoreWidget(QFrame):
     """Widget agenda a slot orari da 15 minuti per un singolo operatore."""
@@ -208,21 +209,27 @@ class TabellaSingoloOperatoreWidget(QFrame):
         # --- BARRA AZIONI ---
         azioni_layout = QHBoxLayout()
 
-        btn_modifica = QPushButton("✏️ Modifica Appuntamento")
+        btn_modifica = QPushButton(" Modifica Appuntamento")
+        btn_modifica.setIcon(QIcon("image/modifica.ico"))
+        btn_modifica.setIconSize(QSize(30, 30)) 
         btn_modifica.setFont(FONT_BUTTON)  
         if hasattr(style, "BTN_MODIFICA_STYLE"):
             btn_modifica.setStyleSheet(style.BTN_MODIFICA_STYLE)
         btn_modifica.clicked.connect(self.modifica_appuntamento)
         azioni_layout.addWidget(btn_modifica)
 
-        btn_elimina = QPushButton("🗑️ Elimina Appuntamento")
+        btn_elimina = QPushButton(" Elimina Appuntamento")
+        btn_elimina.setIcon(QIcon("image/cestino.ico"))
+        btn_elimina.setIconSize(QSize(30, 30)) 
         btn_elimina.setFont(FONT_BUTTON)  
         if hasattr(style, "BTN_ELIMINA_STYLE"):
             btn_elimina.setStyleSheet(style.BTN_ELIMINA_STYLE)
         btn_elimina.clicked.connect(self.elimina_appuntamento)
         azioni_layout.addWidget(btn_elimina)
 
-        self.btn_whatsapp = QPushButton("💬 Invia Promemoria")
+        self.btn_whatsapp = QPushButton(" Invia Promemoria")
+        self.btn_whatsapp.setIcon(QIcon("image/whastapp.ico"))
+        self.btn_whatsapp.setIconSize(QSize(30, 30))  # Regola qui la grandezza
         self.btn_whatsapp.setFont(FONT_BUTTON)  
         if hasattr(style, "BTN_MESSAGGIO_STYLE"):
             self.btn_whatsapp.setStyleSheet(style.BTN_MESSAGGIO_STYLE)

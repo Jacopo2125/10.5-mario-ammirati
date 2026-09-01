@@ -21,7 +21,7 @@ FONT_FORM.setWeight(QFont.Weight.Bold)
 FONT_INPUT = QFont("Segoe UI", 14)
 FONT_SERVIZI = QFont("Segoe UI", 12)
 
-FONT_BUTTON = QFont("Segoe UI", 13)
+FONT_BUTTON = QFont("Segoe UI", 12)
 FONT_BUTTON.setWeight(QFont.Weight.Bold)
 
 COLOR_ACCENT = "#000000"
@@ -115,7 +115,6 @@ STYLE_BTN_SALVA = f"""
     QPushButton {{
         background-color: #3498db;
         color: white;
-        font-weight: bold;
         border-radius: 4px;
         padding: 6px 14px;
         border: none;
@@ -131,7 +130,6 @@ STYLE_BTN_CONFERMA = """
     QPushButton {
         background-color: #2563eb;
         color: white;
-        font-weight: bold;
         border-radius: 8px;
         padding: 10px;
         font-size: 13px;
@@ -146,7 +144,6 @@ STYLE_BTN_ANNULLA = """
     QPushButton {
         background-color: #e74c3c;
         color: white;
-        font-weight: bold;
         border-radius: 8px;
         padding: 10px;
         border: none;
@@ -235,7 +232,6 @@ BTN_RESET_FILTRO_STYLE = """
         color: white; 
         border-radius: 4px; 
         padding: 6px 12px;
-        font-size: 13px;
         border: none;
     }
     QPushButton:hover {
@@ -252,7 +248,6 @@ BTN_SALVA_STYLE = """
         background-color: #0d6efd; 
         color: white; 
         padding: 10px; 
-        font-weight: bold; 
         border-radius: 4px;
         border: none;
     }
@@ -270,7 +265,6 @@ BTN_MODIFICA_STYLE = """
         background-color: #0d6efd; 
         color: white; 
         padding: 8px; 
-        font-weight: bold; 
         border-radius: 4px;
         border: none;
     }
@@ -288,7 +282,6 @@ BTN_ELIMINA_STYLE = """
         background-color: #dc3545; 
         color: white; 
         padding: 8px; 
-        font-weight: bold; 
         border-radius: 4px;
         border: none;
     }
@@ -305,7 +298,6 @@ BTN_MESSAGGIO_STYLE = """
         background-color: #28a745; 
         color: white; 
         padding: 8px; 
-        font-weight: bold; 
         border-radius: 4px;
         border: none;
     }
@@ -324,8 +316,6 @@ BTN_DRIVE_STYLE = """
         background-color: #198754; 
         color: white; 
         padding: 10px; 
-        font-weight: bold;
-        font-size: 14px;
         border-radius: 4px;
         border: none;
     }
@@ -342,8 +332,6 @@ NAV_BTN_STYLE = """
     QPushButton {
         background-color: rgba(220, 53, 69, 0.12);
         color: #dc3545;
-        font-weight: bold;
-        font-size: 18px;
         border-radius: 16px;
         border: none;
     }
