@@ -20,9 +20,7 @@ from tutti_pazienti import TuttiPazientiWidget
 from cartella_cliente import CartellaClienteWidget
 from listino_prodotti import ListinoProdottiApp
 
-
 class MarioammiratiApp(QMainWindow):
-
     def __init__(self):
         super().__init__()
         self.setWindowTitle("10.5 - MARIO AMMIRATI")
@@ -62,7 +60,6 @@ class MarioammiratiApp(QMainWindow):
 
         # Aggiungiamo l'header al layout principale
         main_layout.addLayout(header_layout)
-        # ---------------------------------------------
 
         # Tab Widget principale
         self.tabs = QTabWidget()
@@ -112,20 +109,18 @@ class MarioammiratiApp(QMainWindow):
         self.tabella_cliente = TabellaClienteWidget()
         self.tabella_cliente.richiedi_aggiornamento.connect(self.carica_appuntamenti)
         
-        # --- COLLEGAMENTI PER LA SINCRONIZZAZIONE (DATA E OPERATORE) ---
+        # --- COLLEGAMENTI PER LA SINCRONIZZAZIONE (DATA E OPERATORE)
         if hasattr(self.tabella_cliente, "data_selezionata_cambiata"):
             self.tabella_cliente.data_selezionata_cambiata.connect(self.form_nuovo_appuntamento.imposta_data_esterna)
             
         if hasattr(self.tabella_cliente, "operatore_selezionato_cambiato"):
             self.tabella_cliente.operatore_selezionato_cambiato.connect(self.form_nuovo_appuntamento.imposta_operatore_esterno)
-        # -------------------------------------------------------------
 
         # --- COLLEGAMENTO PER LO SLOT LIBERO CLICCATO ---
         if hasattr(self.tabella_cliente, "segnale_slot_cliccato"):
             self.tabella_cliente.segnale_slot_cliccato.connect(self.form_nuovo_appuntamento.imposta_orario_esterno)
         elif hasattr(self.tabella_cliente, "tableWidget"):
             self.tabella_cliente.tableWidget.cellClicked.connect(self._gestisci_click_slot)
-        # -------------------------------------------------------------
 
         layout_principale.addWidget(self.tabella_cliente, stretch=2)
 
@@ -175,7 +170,6 @@ class MarioammiratiApp(QMainWindow):
 
         except Exception as e:
             print(f"Errore aggiornamento dati: {e}")
-
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
