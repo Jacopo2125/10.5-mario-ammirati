@@ -23,13 +23,18 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
     )
 
     inviati = 0
-    totale = db.whatsapp_outbox_riepilogo().get("pending", 0)
-    if not totale:
+    riepilogo = db.whatsapp_outbox_riepilogo()
+    totale = riepilogo.get("pending", 0)
+    if not totale and not riepilogo.get("sending", 0):
         return {"esito": "vuota", "conteggio": 0}
     if not rete_whatsapp_disponibile():
         return {"esito": "offline", "conteggio": 0}
     lotto_aperto = False
     try:
+        apri_lotto_whatsapp()
+        lotto_aperto = True
+        # Il blocco è nostro: un «invio in corso» rimasto nel database è di un programma già chiuso.
+        db.whatsapp_outbox_sblocca_interrotti()
         while arresto is None or not arresto.is_set():
             messaggio = db.whatsapp_outbox_prossimo()
             if messaggio is None:
@@ -43,9 +48,6 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                     inizia_messaggio = getattr(progresso, "inizia_messaggio", None)
                     if inizia_messaggio is not None:
                         inizia_messaggio(inviati, totale)
-                if not lotto_aperto:
-                    apri_lotto_whatsapp()
-                    lotto_aperto = True
                 riuscito = invia_promemoria_whatsapp(
                     messaggio["phone"], messaggio["message"], progresso
                 )
@@ -62,8 +64,8 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                 inviati += 1
                 continue
 
-            # WhatsApp potrebbe avere accodato il testo prima dell'errore:
-            # fermiamo la coda invece di inviarlo alla cieca una seconda volta.
+            # Questo messaggio non si rimanda da solo: potrebbe essere già uscito.
+            # Quelli accodati dopo si inviano lo stesso.
             if not dettaglio:
                 try:
                     from appuntamenti.nuovo_appuntamento import _ultimo_motivo_invio
@@ -78,9 +80,10 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                 except Exception:
                     dettaglio = "WhatsApp non ha confermato l'invio."
             db.whatsapp_outbox_imposta(messaggio["id"], "uncertain", dettaglio)
-            return {"esito": "uncertain", "id": messaggio["id"], "errore": dettaglio}
 
         return {"esito": "arresto", "conteggio": inviati}
+    except TimeoutError:
+        return {"esito": "occupato", "conteggio": inviati}
     finally:
         if lotto_aperto:
             chiudi_lotto_whatsapp()

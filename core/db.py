@@ -165,11 +165,7 @@ def init_db():
         """)
         # Se il programma si è chiuso durante un invio, l'esito è ambiguo:
         # non ritentare automaticamente e rischiare un messaggio doppio.
-        cursor.execute(
-            "UPDATE whatsapp_outbox SET status = 'uncertain', "
-            "last_error = 'Programma chiuso durante l’invio; verificare WhatsApp.' "
-            "WHERE status = 'sending' AND sending_started_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)"
-        )
+        _whatsapp_outbox_recupera_sospesi(cursor)
         da_togliere = _cancella_righe_oltre_tre_anni(cursor)
         conn.commit()
         allegati_scaduti = da_togliere
@@ -325,11 +321,33 @@ def _accoda_messaggio_whatsapp(cursor, app_id, azione, telefono, testo):
 
 
 def _whatsapp_outbox_recupera_sospesi(cursor):
+    """Un invio lasciato a metà da un programma già chiuso non blocca i messaggi dopo.
+
+    Quello interrotto resta da verificare, così non parte due volte.
+    """
     cursor.execute(
         "UPDATE whatsapp_outbox SET status = 'uncertain', "
-        "last_error = 'Invio interrotto o programma chiuso; verificare WhatsApp.' "
-        "WHERE status = 'sending' AND sending_started_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)"
+        "last_error = 'Invio interrotto o programma chiuso; verificare WhatsApp.', "
+        "sending_started_at = NULL "
+        "WHERE status = 'sending' "
+        "AND sending_started_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)"
     )
+
+
+def whatsapp_outbox_sblocca_interrotti():
+    """Chiamata solo quando nessun invio è in corso: libera subito la coda."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "UPDATE whatsapp_outbox SET status = 'uncertain', "
+            "last_error = 'Invio interrotto o programma chiuso; verificare WhatsApp.', "
+            "sending_started_at = NULL WHERE status = 'sending'"
+        )
+        conn.commit()
+    finally:
+        cursor.close()
+        conn.close()
 
 
 def whatsapp_outbox_prossimo():

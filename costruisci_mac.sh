@@ -36,6 +36,7 @@ echo "Uso $($interprete --version)"
 source .venv-mac/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt pyinstaller
+PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium
 
 python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --name "10.5 Mario Ammirati" \
@@ -48,7 +49,7 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --collect-submodules docx \
     --collect-submodules openpyxl \
     --hidden-import dotenv \
-    --hidden-import playwright.sync_api \
+    --collect-all playwright \
     main.py
 
 app="dist/10.5 Mario Ammirati.app"
@@ -75,17 +76,25 @@ else
     /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 12.0" "$plist"
 fi
 
-if [[ -f .env ]]; then
-    cp .env "$app/Contents/MacOS/.env"
-fi
-
 xattr -cr "$app" 2>/dev/null || true
 codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+# Un solo file da scaricare su Windows e copiare sul Mac.
+# Dentro c'è l'app: Windows non la apre e non la trasforma in .exe.
+pacchetto="dist/pacchetto"
+rm -rf "$pacchetto"
+mkdir -p "$pacchetto"
+cp -R "$app" "$pacchetto/"
+ln -s /Applications "$pacchetto/Applicazioni"
+dmg="dist/10.5_Mario_Ammirati.dmg"
+rm -f "$dmg"
+hdiutil create -volname "10.5 Mario Ammirati" -srcfolder "$pacchetto" -ov -format UDZO "$dmg"
+rm -rf "$pacchetto"
 
 echo
 echo "Applicazione pronta: $app"
-echo "Trascinala in Applicazioni e aprila da lì."
+echo "File da scaricare: $dmg"
+echo "Copialo sul Mac e aprilo. Dentro c'è «10.5 Mario Ammirati.app»."
 echo "La prima volta: tasto destro sull'icona, poi Apri."
-if [[ ! -f .env ]]; then
-    echo "Manca il file .env del database: copialo in «$app/Contents/MacOS/.env» prima di aprirla."
-fi
+echo "Per il database, metti il file .env accanto all'app."

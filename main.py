@@ -3,6 +3,9 @@ import sys
 import os
 import threading
 
+if sys.platform == "darwin" and getattr(sys, "frozen", False):
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
+
 from core import db
 from core import style
 from core.percorsi import risorsa

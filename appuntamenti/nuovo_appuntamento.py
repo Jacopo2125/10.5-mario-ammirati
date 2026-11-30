@@ -719,7 +719,12 @@ def _occupa_invio_whatsapp():
             _invii_whatsapp_aperti = max(0, _invii_whatsapp_aperti - 1)
             raise OSError("Impossibile creare il blocco condiviso per WhatsApp.")
         if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS: l'altra istanza lo possiede.
-            risultato = kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+            # Due minuti, poi si lascia la coda libera. L'attesa infinita la bloccava.
+            risultato = kernel32.WaitForSingleObject(handle, 120000)
+            if risultato == 0x102:  # WAIT_TIMEOUT
+                kernel32.CloseHandle(handle)
+                _invii_whatsapp_aperti = max(0, _invii_whatsapp_aperti - 1)
+                raise TimeoutError("Un altro invio WhatsApp è ancora in corso.")
             if risultato not in (0, 0x80):  # WAIT_OBJECT_0 / WAIT_ABANDONED
                 kernel32.CloseHandle(handle)
                 _invii_whatsapp_aperti = max(0, _invii_whatsapp_aperti - 1)
@@ -730,8 +735,19 @@ def _occupa_invio_whatsapp():
         return
     import fcntl
 
-    _lock_invio_whatsapp = open(_percorso_blocco_invio(), "a+")
-    fcntl.flock(_lock_invio_whatsapp.fileno(), fcntl.LOCK_EX)
+    handle = open(_percorso_blocco_invio(), "a+")
+    scadenza = time.monotonic() + 120
+    while True:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.monotonic() >= scadenza:
+                handle.close()
+                _invii_whatsapp_aperti = max(0, _invii_whatsapp_aperti - 1)
+                raise TimeoutError("Un altro invio WhatsApp è ancora in corso.")
+            time.sleep(0.2)
+    _lock_invio_whatsapp = handle
 
 
 def _libera_invio_whatsapp():
@@ -3318,13 +3334,13 @@ def _browser_web_mac_disponibile():
 
 
 def _contesto_whatsapp_mac(gestore, visibile=False):
-    """Apre WhatsApp Web nel Chrome o Edge del Mac. Senza finestra, salvo l'accesso."""
+    """Apre WhatsApp Web con Chromium incluso o con un browser installato."""
     base = os.path.join(
         os.path.expanduser("~/Library/Application Support"),
         "10.5 Mario Ammirati",
         "whatsapp_session",
     )
-    canali = []
+    canali = [None] if getattr(sys, "frozen", False) else []
     for nome, cartella in (
         ("chrome", "/Applications/Google Chrome.app"),
         ("chrome", os.path.expanduser("~/Applications/Google Chrome.app")),
@@ -3338,7 +3354,7 @@ def _contesto_whatsapp_mac(gestore, visibile=False):
         argomenti.append("--disable-blink-features=AutomationControlled")
     ultimo = None
     for nome in canali:
-        cartella = os.path.join(base, nome)
+        cartella = os.path.join(base, nome or "chromium")
         os.makedirs(cartella, exist_ok=True)
         try:
             return gestore.chromium.launch_persistent_context(

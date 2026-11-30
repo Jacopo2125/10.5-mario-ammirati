@@ -13,6 +13,8 @@ jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -32,5 +34,20 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Applicazione-Mac
-          path: dist/10.5 Mario Ammirati.app
+          path: dist/10.5_Mario_Ammirati.dmg
           if-no-files-found: error
+
+      - name: Pubblica il file da scaricare
+        uses: ncipollo/release-action@v1
+        with:
+          tag: app-macos
+          name: Applicazione per macOS
+          allowUpdates: true
+          replacesArtifacts: true
+          artifacts: dist/10.5_Mario_Ammirati.dmg
+          prerelease: true
+          body: |
+            Questo è il programma per il Mac, non un .exe di Windows.
+            Scarica 10.5_Mario_Ammirati.dmg, copialo sul Mac e aprilo.
+            Dentro c'è «10.5 Mario Ammirati.app»: trascinala in Applicazioni.
+            La prima volta aprila con il tasto destro, poi Apri.
