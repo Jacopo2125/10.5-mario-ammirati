@@ -59,10 +59,12 @@ testo_schermo="L'agenda guarda la finestra di WhatsApp solo per capire se il mes
 metti_testo() {
     local chiave="$1"
     local testo="$2"
+    local valore
+    valore=$(printf '%s' "$testo" | sed "s/'/'\\\\''/g")
     if /usr/libexec/PlistBuddy -c "Print :$chiave" "$plist" >/dev/null 2>&1; then
-        /usr/libexec/PlistBuddy -c "Set :$chiave $testo" "$plist"
+        /usr/libexec/PlistBuddy -c "Set :$chiave '$valore'" "$plist"
     else
-        /usr/libexec/PlistBuddy -c "Add :$chiave string $testo" "$plist"
+        /usr/libexec/PlistBuddy -c "Add :$chiave string '$valore'" "$plist"
     fi
 }
 metti_testo NSAppleEventsUsageDescription "$testo_whatsapp"
