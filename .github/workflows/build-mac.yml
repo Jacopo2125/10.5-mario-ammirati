@@ -11,7 +11,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # macos-latest è un Mac arm64: in questi giorni GitHub non ne assegna uno
+    # e annulla il lavoro. Il Mac Intel parte, e l'app si apre anche sui chip Apple.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     permissions:
       contents: write
@@ -31,13 +33,13 @@ jobs:
           PYTHON: python3
 
       - name: Dai un nome al file
-        run: mv dist/10.5_Mario_Ammirati.dmg dist/10.5_Mario_Ammirati_AppleSilicon.dmg
+        run: mv dist/10.5_Mario_Ammirati.dmg dist/10.5_Mario_Ammirati_Mac.dmg
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Applicazione-Mac
-          path: dist/10.5_Mario_Ammirati_AppleSilicon.dmg
+          path: dist/10.5_Mario_Ammirati_Mac.dmg
           if-no-files-found: error
 
       - name: Pubblica il file da scaricare
@@ -47,11 +49,12 @@ jobs:
           name: Applicazione per macOS
           allowUpdates: true
           replacesArtifacts: true
-          artifacts: dist/10.5_Mario_Ammirati_AppleSilicon.dmg
+          artifacts: dist/10.5_Mario_Ammirati_Mac.dmg
           prerelease: true
           body: |
             Questo è il programma per il Mac, non un .exe di Windows.
-            Vale per i Mac con chip Apple Silicon (M1/M2/M3/M4).
+            Si apre sui Mac con chip Apple (M1/M2/M3/M4) e sui Mac Intel.
+            Se il Mac chiede Rosetta, installala: serve una volta sola.
             Apri il .dmg, trascina «10.5 Mario Ammirati.app» in Applicazioni.
             La prima volta aprila con il tasto destro, poi Apri.
             Il file .env va messo accanto all'app.
