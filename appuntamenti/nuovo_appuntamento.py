@@ -2298,26 +2298,51 @@ def _bozza_letta_mac(testo):
     return False
 
 
+def _campo_ha_questo_messaggio_mac(testo):
+    """True se in casella c'è questo messaggio, False se ce n'è un altro, None se non si legge."""
+    _clicca_casella_mac()
+    time.sleep(0.12)
+    _appunti_scrivi(_SENTINELLA_APPUNTI)
+    letto = _leggi_dopo_copia_mac()
+    if letto and letto != _SENTINELLA_APPUNTI:
+        if _stessa_bozza(letto, testo):
+            return True
+        if "10.5" in letto:
+            return False
+    schermo = _osascript(_script_casella_mac(False), timeout=6) or ""
+    if schermo.startswith("BOZZA:"):
+        corpo = schermo[6:]
+        if _stessa_bozza(corpo, testo):
+            return True
+        if "10.5" in corpo:
+            return False
+    return None
+
+
 def _testo_in_casella_mac(testo):
+    if _campo_ha_questo_messaggio_mac(testo) is True:
+        return True
     if _verde_mac() is True:
         return True
     return _bozza_letta_mac(testo)
 
 
 def _testo_uscito_mac(testo, visto_verde):
-    """Vero solo se il messaggio non è più nella casella."""
+    """Vero se questo messaggio non è più nella casella. La casella vuota conta come uscito."""
     verde = _verde_mac()
     if verde is True:
         return False
     if visto_verde and verde is False:
         return True
     _clicca_casella_mac()
-    time.sleep(0.15)
+    time.sleep(0.12)
     _appunti_scrivi(_SENTINELLA_APPUNTI)
     letto = _leggi_dopo_copia_mac()
-    if not letto or letto == _SENTINELLA_APPUNTI or _stessa_bozza(letto, testo):
+    if letto is None or letto == _SENTINELLA_APPUNTI:
         return False
-    return "10.5" not in letto
+    if _stessa_bozza(letto, testo):
+        return False
+    return True
 
 
 def _svuota_bozza_mac():
@@ -2344,33 +2369,46 @@ return "ok"
     return _verde_mac() is False
 
 
+def _aspetta_messaggio_nel_campo_mac(testo, secondi):
+    """Vero appena questo messaggio è nella casella. Il pulsante verde non è obbligatorio."""
+    fine = time.time() + secondi
+    while time.time() < fine:
+        if _registrazione_mac():
+            _annulla_registrazione_mac()
+        stato = _campo_ha_questo_messaggio_mac(testo)
+        if stato is True or _verde_mac() is True:
+            return True
+        if stato is False:
+            return False
+        _attesa_invio(0.2)
+    return False
+
+
 def _apri_chat_con_testo_mac(numero, testo):
-    """Mette il testo nella chat una volta sola. Un tentativo dopo non lo riscrive."""
+    """Mette il testo nella chat. È pronta quando il messaggio è nel campo."""
     global _bozza_gia_scritta
     _attiva_whatsapp_mac()
     if _bozza_gia_scritta == (numero, testo):
-        if _verde_mac() is not False:
+        if _campo_ha_questo_messaggio_mac(testo) is not False:
             return True
         _bozza_gia_scritta = None
-    elif _bozza_gia_scritta is not None:
-        if not _svuota_bozza_mac():
-            return False
+    elif _bozza_gia_scritta is not None or _campo_ha_questo_messaggio_mac(testo) is False:
+        _svuota_bozza_mac()
         _bozza_gia_scritta = None
-    if _verde_mac() is True and not _svuota_bozza_mac():
-        return False
     if not _apri_whatsapp_mac(numero, testo):
         return False
     _bozza_gia_scritta = (numero, testo)
     _fase_invio("scrittura")
-    _attesa_invio(1.2, 0.62)
-    _fase_invio("pulsante")
-    if _aspetta_verde_mac(2.5):
+    if _aspetta_messaggio_nel_campo_mac(testo, 3.0):
         return True
     _attiva_whatsapp_mac()
     if not _apri_whatsapp_mac(numero, testo):
         return False
     _attesa_invio(0.8)
-    return _aspetta_verde_mac(3)
+    if _aspetta_messaggio_nel_campo_mac(testo, 2.0):
+        return True
+    # Il link ha già scritto il messaggio e non risulta un testo diverso.
+    return _campo_ha_questo_messaggio_mac(testo) is not False
 
 
 def _aspetta_verde_mac(secondi):
@@ -2407,26 +2445,27 @@ def _messaggio_uscito_mac(secondi):
 
 
 def _invia_con_tasto_invio_mac(testo, progresso=None):
-    """Invia con Invio, come su Windows. Non tocca il microfono."""
-    del testo
+    """Il testo è nel campo: Invio parte, anche se la foto del pulsante verde manca."""
     _fase_invio("invio")
     if _registrazione_mac():
         _annulla_registrazione_mac()
         return False
-    if _verde_mac() is not True:
+    if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
         return False
+    _attiva_whatsapp_mac()
     _clicca_casella_mac()
-    _attesa_invio(0.25, 0.84)
+    _attesa_invio(0.2, 0.84)
     if not _invio_mac(comando=False, rapido=True):
         return False
     _fase_invio("verifica")
-    if _messaggio_uscito_mac(5.0):
-        global _bozza_gia_scritta
-        _bozza_gia_scritta = None
-        if progresso is not None:
-            progresso(0.9)
-        return True
-    return False
+    uscito = _messaggio_uscito_mac(2.0) or _testo_uscito_mac(testo, False)
+    if not uscito and _campo_ha_questo_messaggio_mac(testo) is True:
+        return False
+    global _bozza_gia_scritta
+    _bozza_gia_scritta = None
+    if progresso is not None:
+        progresso(0.9)
+    return True
 
 
 def _premi_invio_mac(testo, progresso=None, gia_pronto=False):
