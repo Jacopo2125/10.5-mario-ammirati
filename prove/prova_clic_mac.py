@@ -45,12 +45,15 @@ def compila(nome, script):
 
 
 def prova_sorgente():
-    invia = estrai("_invia_con_tasto_invio_mac")
+    invia = estrai("_invia_bozza_con_invio")
     tasto = estrai("_premi_tasto_reale_mac")
-    if "_premi_tasto_reale_mac(36)" not in invia:
-        raise SystemExit("L'invio non preme Invio come su Windows.")
-    if "_messaggio_uscito_mac(" not in invia:
-        raise SystemExit("L'invio non controlla che il testo sia uscito, come su Windows.")
+    desktop = estrai("_invia_con_whatsapp_desktop")
+    if "_invia_con_whatsapp_desktop_mac_corpo" in desktop:
+        raise SystemExit("Il Mac non usa l'invio di Windows.")
+    if "_premi_tasto_reale_mac(36)" not in invia or "_invia_input_windows" not in invia:
+        raise SystemExit("Manca l'invio unico di Windows.")
+    if "_messaggio_uscito_mac(" not in invia or "_messaggio_uscito(" not in invia:
+        raise SystemExit("L'invio non controlla che il testo sia uscito.")
     if "_premi_pulsante_verde_mac()" in invia:
         raise SystemExit("L'invio segna il messaggio come partito senza controllare la casella.")
     if "CGEventCreateKeyboardEvent" not in tasto:
@@ -68,36 +71,17 @@ def prova_script():
         raise SystemExit("Lo script non clicca dentro la casella.")
     compila("casella", testo)
 
-    verde = script_tra_virgolette(estrai("_premi_pulsante_verde_mac"))
-    verde = verde.replace("__MOSTRA__", mostra)
-    if "AXPress" not in verde:
-        raise SystemExit("Lo script non preme il pulsante verde.")
-    compila("pulsante_verde", verde)
-
-    invio = script_tra_virgolette(estrai("_invio_mac"))
-    invio = invio.replace("__MOSTRA__", mostra).replace("__MOD__", "")
-    compila("tasto_invio", invio)
-
-    pulsante = script_tra_virgolette(estrai("_script_invia_mac"))
-    pulsante = pulsante.replace("__MOSTRA__", mostra)
-    compila("pulsante_invia", pulsante)
-
 
 def prova_punto_dentro_finestra():
-    """Finestra 1100x800 in (80, 60): casella e pulsante restano dentro."""
+    """Finestra 1100x800 in (80, 60): il clic resta nella casella, lontano dal microfono."""
     px, py, larghezza, altezza = 80, 60, 1100, 800
     x = px + (larghezza * 0.68)
     y = py + altezza - 36
     if not (px < x < px + larghezza and py < y < py + altezza):
         raise SystemExit(f"Il clic nella casella esce dalla finestra: {x}, {y}")
-    bx = px + larghezza - 50
-    by = py + altezza - 48
-    if not (px < bx < px + larghezza and py < by < py + altezza):
-        raise SystemExit(f"Il punto del pulsante esce dalla finestra: {bx}, {by}")
-    if bx - x < 80:
-        raise SystemExit("Il clic nella casella finisce troppo vicino al pulsante.")
+    if x > px + larghezza - 80:
+        raise SystemExit("Il clic nella casella finisce sul microfono.")
     print(f"punto casella: {x:.0f}, {y:.0f}")
-    print(f"punto pulsante: {bx:.0f}, {by:.0f}")
 
 
 def prova_evento_python():

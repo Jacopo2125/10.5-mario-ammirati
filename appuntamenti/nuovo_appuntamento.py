@@ -2070,33 +2070,6 @@ def _leggi_dopo_copia_mac():
     return _leggi_appunti_mac() or ""
 
 
-def _attendi_invio_mac(testo, secondi, progresso=None, da=None, a=None):
-    """Come su Windows: partito se la copia non è più il messaggio.
-
-    Se la copia non cambia gli appunti, non conta come invio riuscito.
-    Se il messaggio è ancora lì, si torna subito al tentativo successivo.
-    """
-    if not _pausa(0.45):
-        return False
-    inizio = time.time()
-    while time.time() - inizio < secondi:
-        if progresso is not None and da is not None and a is not None and secondi > 0:
-            fatto = min(0.9, (time.time() - inizio) / secondi)
-            progresso(da + (a - da) * fatto)
-        _appunti_scrivi(_SENTINELLA_APPUNTI)
-        letto = _leggi_dopo_copia_mac()
-        if letto is not None:
-            if _stessa_bozza(letto, testo):
-                return False
-            if letto and letto != _SENTINELLA_APPUNTI:
-                if progresso is not None and a is not None:
-                    progresso(a)
-                return True
-        if not _pausa(0.3):
-            return False
-    return False
-
-
 def _osascript_js(script, timeout=8):
     """Esegue JavaScript di macOS. None se il sistema rifiuta il comando."""
     risultato = _esegui_con_barra(
@@ -2320,69 +2293,6 @@ return "ok"
     )
 
 
-def _bozza_letta_mac(testo):
-    """Vero se il messaggio è proprio nella casella, non in una chat vecchia."""
-    _clicca_casella_mac()
-    time.sleep(0.15)
-    _appunti_scrivi(_SENTINELLA_APPUNTI)
-    letto = _leggi_dopo_copia_mac()
-    if letto and _stessa_bozza(letto, testo):
-        return True
-    schermo = _osascript(_script_casella_mac(False), timeout=6) or ""
-    if schermo.startswith("BOZZA:") and (
-        _stessa_bozza(schermo[6:], testo) or "10.5" in schermo
-    ):
-        return True
-    return False
-
-
-def _campo_ha_questo_messaggio_mac(testo):
-    """True se in casella c'è questo messaggio, False se ce n'è un altro, None se non si legge."""
-    _clicca_casella_mac()
-    time.sleep(0.12)
-    _appunti_scrivi(_SENTINELLA_APPUNTI)
-    letto = _leggi_dopo_copia_mac()
-    if letto and letto != _SENTINELLA_APPUNTI:
-        if _stessa_bozza(letto, testo):
-            return True
-        if "10.5" in letto:
-            return False
-    schermo = _osascript(_script_casella_mac(False), timeout=6) or ""
-    if schermo.startswith("BOZZA:"):
-        corpo = schermo[6:]
-        if _stessa_bozza(corpo, testo):
-            return True
-        if "10.5" in corpo:
-            return False
-    return None
-
-
-def _testo_in_casella_mac(testo):
-    if _campo_ha_questo_messaggio_mac(testo) is True:
-        return True
-    if _verde_mac() is True:
-        return True
-    return _bozza_letta_mac(testo)
-
-
-def _testo_uscito_mac(testo, visto_verde):
-    """Vero se questo messaggio non è più nella casella. La casella vuota conta come uscito."""
-    verde = _verde_mac()
-    if verde is True:
-        return False
-    if visto_verde and verde is False:
-        return True
-    _clicca_casella_mac()
-    time.sleep(0.12)
-    _appunti_scrivi(_SENTINELLA_APPUNTI)
-    letto = _leggi_dopo_copia_mac()
-    if letto is None or letto == _SENTINELLA_APPUNTI:
-        return False
-    if _stessa_bozza(letto, testo):
-        return False
-    return True
-
-
 def _svuota_bozza_mac():
     """Toglie il testo già presente. True solo se la casella resta vuota."""
     if _verde_mac() is not True:
@@ -2408,21 +2318,6 @@ return "ok"
     return _verde_mac() is False
 
 
-def _aspetta_messaggio_nel_campo_mac(testo, secondi):
-    """Vero appena questo messaggio è nella casella. Il pulsante verde non è obbligatorio."""
-    fine = time.time() + secondi
-    while time.time() < fine:
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-        stato = _campo_ha_questo_messaggio_mac(testo)
-        if stato is True or _verde_mac() is True:
-            return True
-        if stato is False:
-            return False
-        _attesa_invio(0.2)
-    return False
-
-
 def _apri_chat_con_testo_mac(numero, testo):
     """Il link è già aperto. Aspetta il testo in casella, senza aprire la chat una seconda volta."""
     global _bozza_gia_scritta
@@ -2436,33 +2331,6 @@ def _apri_chat_con_testo_mac(numero, testo):
             return True
         _attesa_invio(0.35)
     return False
-
-
-def _aspetta_verde_mac(secondi):
-    """Vero solo se compare il pulsante verde, come l'attesa di Windows."""
-    global _fondo_cache_mac
-
-    fine = time.time() + secondi
-    while time.time() < fine:
-        _fondo_cache_mac = None
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-        if _verde_mac() is True:
-            return True
-        _attesa_invio(0.15)
-    return False
-
-
-def _clicca_verde_mac():
-    """Clic vero sul pulsante verde in basso a destra, se è visibile."""
-    if _verde_mac() is not True:
-        return False
-    finestra = _rettangolo_finestra_mac()
-    if finestra is None:
-        return False
-    fx, fy, fw, fh = finestra
-    # Stessa zona usata da _guarda_fondo_mac per trovare il verde.
-    return _clicca_punto_mac(fx + (fw * 0.935), fy + (fh * 0.925))
 
 
 def _clicca_nel_testo_mac():
@@ -2495,199 +2363,6 @@ return "ok"
         global _ultimo_motivo_invio
         _ultimo_motivo_invio = "permesso"
     return uscita == "ok"
-
-
-def _stato_bozza_mac(testo):
-    """«uscita» se il messaggio non è più in casella, «presente» se c'è ancora.
-
-    «sconosciuta» se non si riesce a leggere. Il verde sparito conta come uscito.
-    """
-    verde = _verde_mac()
-    if verde is False:
-        return "uscita"
-    originale = _leggi_appunti_mac()
-    try:
-        if not _clicca_nel_testo_mac():
-            return "presente" if verde is True else "sconosciuta"
-        _appunti_scrivi(_SENTINELLA_APPUNTI)
-        letto = _leggi_dopo_copia_mac()
-    finally:
-        _ripristina_appunti_mac(originale or "")
-    if letto and letto != _SENTINELLA_APPUNTI:
-        if _stessa_bozza(letto, testo):
-            return "presente"
-        if "10.5" not in letto or len(letto) > len(testo or "") + 80:
-            return "uscita" if verde is not True else "sconosciuta"
-        return "presente"
-    if letto == "":
-        return "uscita"
-    if verde is True:
-        return "presente"
-    return "sconosciuta"
-
-
-def _premi_pulsante_verde_mac():
-    """Preme il cerchio verde accanto alla casella, non un punto a caso sul bordo.
-
-    Prima il pulsante vero, quello a destra del testo. Se WhatsApp non lo
-    espone, un clic sul bordo destro della casella, dove nella foto c'è la freccia.
-    """
-    uscita = _osascript(
-        """
-global miglioreX, miglioreY, miglioreL, miglioreA, trovataCampo, visti
-global miglioreCx, miglioreCy, trovatoPulsante
-set trovataCampo to false
-set trovatoPulsante to false
-set miglioreCx to -1
-set miglioreCy to -1
-set miglioreX to 0
-set miglioreY to 0
-set miglioreL to 0
-set miglioreA to 0
-set visti to 0
-
-on nomeDi(el)
-    set nome to ""
-    try
-        set nome to description of el as text
-    end try
-    if nome is "" then
-        try
-            set nome to name of el as text
-        end try
-    end if
-    return nome
-end nomeDi
-
-on consideraCampo(el)
-    global miglioreX, miglioreY, miglioreL, miglioreA, trovataCampo
-    try
-        set ruolo to role of el as text
-    on error
-        return
-    end try
-    if ruolo is not "AXTextArea" and ruolo is not "AXTextField" then return
-    try
-        set x to item 1 of (position of el)
-        set y to item 2 of (position of el)
-        set l to item 1 of (size of el)
-        set a to item 2 of (size of el)
-        set letto to value of el as text
-    on error
-        return
-    end try
-    if l < 160 or a < 18 or a > 520 then return
-    if not (letto contains "10.5") then return
-    if trovataCampo and (y + a) < (miglioreY + miglioreA) then return
-    set miglioreX to x
-    set miglioreY to y
-    set miglioreL to l
-    set miglioreA to a
-    set trovataCampo to true
-end consideraCampo
-
-on consideraPulsante(el, destra, fondo)
-    global miglioreCx, miglioreCy, trovatoPulsante
-    try
-        if (role of el as text) is not "AXButton" then return
-        set bx to item 1 of (position of el)
-        set by to item 2 of (position of el)
-        set bw to item 1 of (size of el)
-        set bh to item 2 of (size of el)
-    on error
-        return
-    end try
-    if bw < 16 or bh < 16 or bw > 72 or bh > 72 then return
-    set cx to bx + (bw / 2)
-    set cy to by + (bh / 2)
-    if cx < (destra - 8) or cx > (destra + 90) then return
-    if cy < (fondo - 60) or cy > (fondo + 28) then return
-    set nome to my nomeDi(el)
-    if nome contains "emoji" or nome contains "Emoji" or nome contains "microfon" or nome contains "alleg" or nome contains "attach" or nome contains "sticker" or nome contains "Sticker" or nome contains "registr" then return
-    if cx < miglioreCx then return
-    set miglioreCx to cx
-    set miglioreCy to cy
-    set trovatoPulsante to el
-end consideraPulsante
-
-on visita(el, livello, fase, destra, fondo)
-    global visti
-    if visti > 500 or livello > 12 then return
-    set visti to visti + 1
-    if fase is "campo" then
-        my consideraCampo(el)
-    else
-        my consideraPulsante(el, destra, fondo)
-    end if
-    try
-        set figli to UI elements of el
-    on error
-        return
-    end try
-    repeat with i from (count of figli) to 1 by -1
-        my visita(item i of figli, livello + 1, fase, destra, fondo)
-    end repeat
-end visita
-
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return "no"
-    tell process "WhatsApp"
-__MOSTRA__
-        try
-            set value of attribute "AXManualAccessibility" to true
-        end try
-        try
-            set value of attribute "AXEnhancedUserInterface" to true
-        end try
-        if (count of windows) is 0 then return "no"
-        set f to window 1
-        set px to item 1 of (position of f)
-        set py to item 2 of (position of f)
-        set w to item 1 of (size of f)
-        set h to item 2 of (size of f)
-        if px < -3000 or py < -3000 then return "no"
-        set frontmost to true
-        set my visti to 0
-        my visita(f, 0, "campo", 0, 0)
-        set azione to "CLICCO"
-        if my trovataCampo then
-            set my visti to 0
-            my visita(f, 0, "pulsante", (my miglioreX) + (my miglioreL), (my miglioreY) + (my miglioreA))
-            if my trovatoPulsante is not false then
-                try
-                    perform action "AXPress" of my trovatoPulsante
-                    set azione to "PREMUTO"
-                end try
-            end if
-            if azione is not "PREMUTO" then
-                if my miglioreCx > 0 then
-                    set clicX to my miglioreCx
-                    set clicY to my miglioreCy
-                else
-                    set clicX to (my miglioreX) + (my miglioreL) + 26
-                    set clicY to (my miglioreY) + (my miglioreA) - 22
-                end if
-            end if
-        else
-            set clicX to px + w - 50
-            set clicY to py + h - 48
-        end if
-    end tell
-    if azione is "CLICCO" then
-        delay 0.1
-        click at {clicX, clicY}
-        set azione to "CLICCATO"
-    end if
-end tell
-return azione
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
-        timeout=12,
-    )
-    if uscita is None and _mac_manca_permesso_controllo():
-        global _ultimo_motivo_invio
-        _ultimo_motivo_invio = "permesso"
-    return uscita in ("PREMUTO", "CLICCATO")
 
 
 def _leggi_casella_mac():
@@ -2726,42 +2401,6 @@ def _messaggio_uscito_mac(testo, secondi):
     return False
 
 
-def _invia_con_tasto_invio_mac(testo, progresso=None):
-    """Lo stesso passaggio di Windows: clic nella casella, Invio, e il testo deve uscire."""
-    global _bozza_gia_scritta, _ultimo_motivo_invio
-    _fase_invio("invio")
-    if _registrazione_mac():
-        _annulla_registrazione_mac()
-        return False
-    _attiva_whatsapp_mac()
-    if not _clicca_nel_testo_mac():
-        if not _ultimo_motivo_invio:
-            _ultimo_motivo_invio = (
-                "Mac non è riuscito a entrare nella casella di WhatsApp. "
-                "Controlla Accessibilità per il programma 10.5."
-            )
-        return False
-    time.sleep(0.12)
-    if not _premi_tasto_reale_mac(36):
-        _ultimo_motivo_invio = "Mac non è riuscito a premere Invio dentro WhatsApp."
-        return False
-    _fase_invio("verifica")
-    if _messaggio_uscito_mac(testo, 5.0):
-        _bozza_gia_scritta = None
-        if progresso is not None:
-            progresso(0.9)
-        return True
-    if not _ultimo_motivo_invio:
-        _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
-    return False
-
-
-def _premi_invio_mac(testo, progresso=None, gia_pronto=False):
-    """Preme Invio sulla chat visibile, senza cliccare il microfono."""
-    del gia_pronto
-    return _invia_con_tasto_invio_mac(testo, progresso)
-
-
 def _clicca_casella_mac():
     """Mette il cursore nella casella in basso, sulla finestra visibile di WhatsApp."""
     uscita = _osascript(
@@ -2786,28 +2425,6 @@ return "ok"
 """.replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
         timeout=6,
     )
-    if uscita is None and _mac_manca_permesso_controllo():
-        global _ultimo_motivo_invio
-        _ultimo_motivo_invio = "permesso"
-    return uscita == "ok"
-
-
-def _invio_mac(comando, rapido=False):
-    """Manda Invio a WhatsApp con la finestra visibile e davanti."""
-    del rapido
-    modificatore = " using command down" if comando else ""
-    script = """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return "no"
-    tell process "WhatsApp"
-__MOSTRA__
-        key code 36__MOD__
-    end tell
-end tell
-return "ok"
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac())
-    uscita = _osascript(script.replace("__MOD__", modificatore), timeout=4)
     if uscita is None and _mac_manca_permesso_controllo():
         global _ultimo_motivo_invio
         _ultimo_motivo_invio = "permesso"
@@ -2843,57 +2460,6 @@ return "ok"
         global _ultimo_motivo_invio
         _ultimo_motivo_invio = "permesso"
     return uscita == "ok"
-
-
-def _casella_vuota_dagli_appunti():
-    """Vero se, copiando la casella, il messaggio non c'è più."""
-    if not _copia_casella_mac():
-        return False
-    return "10.5" not in _leggi_appunti_mac()
-
-
-def _invia_dagli_appunti_mac():
-    """Legge la casella dagli appunti quando WhatsApp non la espone al sistema."""
-    inizio = time.time()
-    pronta = False
-    while time.time() - inizio < 8:
-        if _copia_casella_mac() and "10.5" in _leggi_appunti_mac():
-            pronta = True
-            break
-        if not _pausa(0.3):
-            return False
-    if not pronta:
-        return False
-    if not _osascript(
-        """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    tell process "WhatsApp"
-__MOSTRA__
-        key code 36
-    end tell
-end tell
-return "ok"
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
-        timeout=8,
-    ):
-        return False
-    inizio = time.time()
-    while time.time() - inizio < 6:
-        if _copia_casella_mac() and "10.5" not in _leggi_appunti_mac():
-            return True
-        if not _pausa(0.3):
-            return False
-    return False
-
-
-def _tasto_invio_mac():
-    uscita = _osascript(_script_casella_mac(True), timeout=18)
-    if uscita is None and _mac_manca_permesso_controllo():
-        global _ultimo_motivo_invio
-        _ultimo_motivo_invio = "permesso"
-    testo = uscita or ""
-    return testo == "PREMUTO" or testo == "VUOTA"
 
 
 def _script_casella_mac(premi):
@@ -3017,168 +2583,6 @@ return ""
     )
 
 
-def _script_invia_mac():
-    """Dentro WhatsApp: trova il pulsante Invia vero e lo preme, come fa Windows."""
-    return """
-global trovato, visti
-set trovato to false
-set visti to 0
-
-on nomePulsante(el)
-    set testoPulsante to ""
-    try
-        set testoPulsante to (description of el as text)
-    end try
-    if testoPulsante is "" then
-        try
-            set testoPulsante to (title of el as text)
-        end try
-    end if
-    if testoPulsante is "" then
-        try
-            set testoPulsante to (help of el as text)
-        end try
-    end if
-    if testoPulsante is "" then
-        try
-            set testoPulsante to (name of el as text)
-        end try
-    end if
-    return testoPulsante
-end nomePulsante
-
-on visita(el, livello)
-    global trovato, visti
-    if trovato or visti > 500 or livello > 12 then return
-    set visti to visti + 1
-    try
-        if role of el is "AXButton" then
-            set t to my nomePulsante(el) as text
-            if t contains "Invia" or t contains "Send" or t contains "invia" or t contains "send" then
-                if not (t contains "registr") and not (t contains "alleg") and not (t contains "attach") and not (t contains "voice") and not (t contains "microfon") and not (t contains "Emoji") and not (t contains "emoji") then
-                    perform action "AXPress" of el
-                    set trovato to true
-                    return
-                end if
-            end if
-        end if
-    end try
-    try
-        set figli to UI elements of el
-        set quanti to count of figli
-    on error
-        return
-    end try
-    repeat with i from quanti to 1 by -1
-        my visita(item i of figli, livello + 1)
-        if trovato then return
-    end repeat
-end visita
-
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return "no"
-    tell process "WhatsApp"
-__MOSTRA__
-        try
-            set value of attribute "AXManualAccessibility" to true
-        end try
-        try
-            set value of attribute "AXEnhancedUserInterface" to true
-        end try
-        if (count of windows) is 0 then return "no"
-        set finestra to window 1
-        try
-            my visita(focused text area, 0)
-        end try
-        if not trovato then my visita(finestra, 0)
-        if not trovato then
-            -- Fallback: pulsante in basso a destra, dove sta Invia quando c'è testo.
-            set px to item 1 of (position of finestra)
-            set py to item 2 of (position of finestra)
-            set lw to item 1 of (size of finestra)
-            set lh to item 2 of (size of finestra)
-            try
-                set lista to entire contents of finestra
-            on error
-                set lista to {}
-            end try
-            repeat with el in lista
-                try
-                    if role of el is "AXButton" then
-                        set bx to item 1 of (position of el)
-                        set by to item 2 of (position of el)
-                        set bw to item 1 of (size of el)
-                        set bh to item 2 of (size of el)
-                        if bx > (px + (lw * 0.88)) and by > (py + (lh * 0.84)) and bw > 12 and bw < 140 and bh > 12 and bh < 140 then
-                            set t to my nomePulsante(el) as text
-                            if not (t contains "registr") and not (t contains "alleg") and not (t contains "attach") and not (t contains "voice") and not (t contains "microfon") and not (t contains "Emoji") and not (t contains "emoji") and not (t contains "Sticker") and not (t contains "sticker") then
-                                perform action "AXPress" of el
-                                return "PREMUTO"
-                            end if
-                        end if
-                    end if
-                end try
-            end repeat
-        end if
-        if trovato then return "PREMUTO"
-    end tell
-end tell
-return "NESSUNO"
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac())
-
-
-def _clicca_invia_mac():
-    """Preme il pulsante Invia dell'interfaccia con Accessibilità.
-
-    Prima si cliccava per coordinate e si finiva sul microfono: qui si preme
-    l'elemento vero, quindi non parte un audio e non serve il fuoco della tastiera.
-    """
-    uscita = _osascript(_script_invia_mac(), timeout=12)
-    if uscita is None and _mac_manca_permesso_controllo():
-        global _ultimo_motivo_invio
-        _ultimo_motivo_invio = "permesso"
-    return uscita == "PREMUTO"
-
-
-def _clicca_punto_mac(x, y):
-    """Clic sul punto della finestra di WhatsApp.
-
-    Le coordinate arrivano da System Events, con l'origine in alto a sinistra.
-    Il clic deve usare lo stesso sistema: un evento CoreGraphics costruito da
-    Python sposta il punto e non colpisce il pulsante Invia.
-    """
-    try:
-        px = int(round(float(x)))
-        py = int(round(float(y)))
-    except (TypeError, ValueError):
-        return False
-    if px < -8000 or py < -8000 or px > 20000 or py > 20000:
-        return False
-    uscita = _osascript(
-        """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return "no"
-    tell process "WhatsApp"
-__MOSTRA__
-        set frontmost to true
-    end tell
-    delay 0.12
-    click at {__X__, __Y__}
-end tell
-return "ok"
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()).replace(
-            "__X__", str(px)
-        ).replace("__Y__", str(py)),
-        timeout=6,
-    )
-    if uscita is None and _mac_manca_permesso_controllo():
-        global _ultimo_motivo_invio
-        _ultimo_motivo_invio = "permesso"
-    return uscita == "ok"
-
-
 def _premi_tasto_reale_mac(codice, comando=False):
     """Premi e rilascia un tasto con gli eventi veri di macOS, come fa Windows.
 
@@ -3221,223 +2625,6 @@ def _premi_tasto_reale_mac(codice, comando=False):
     if fonte:
         grafica.CFRelease(fonte)
     return True
-
-
-def _rettangolo_casella_mac():
-    """Posizione della casella di testo in basso: (x, y, larghezza, altezza)."""
-    uscita = _osascript(
-        """
-global miglioreFondo, miglioreX, miglioreY, miglioreL, miglioreA, trovata, soglia, visti
-set miglioreFondo to -1
-set miglioreX to 0
-set miglioreY to 0
-set miglioreL to 0
-set miglioreA to 0
-set trovata to false
-set visti to 0
-
-on considera(el)
-    global miglioreFondo, miglioreX, miglioreY, miglioreL, miglioreA, trovata, soglia
-    try
-        set ruolo to role of el as text
-    on error
-        return
-    end try
-    if ruolo is not "AXTextArea" and ruolo is not "AXTextField" then return
-    try
-        set x to item 1 of (position of el)
-        set y to item 2 of (position of el)
-        set l to item 1 of (size of el)
-        set a to item 2 of (size of el)
-        set letto to value of el as text
-    on error
-        return
-    end try
-    if l < 160 or a < 18 or a > 520 then return
-    if (y + a) < soglia then return
-    if (y + a) < miglioreFondo then return
-    if not (letto contains "10.5") then return
-    set miglioreFondo to y + a
-    set miglioreX to x
-    set miglioreY to y
-    set miglioreL to l
-    set miglioreA to a
-    set trovata to true
-end considera
-
-on visita(el, livello)
-    global visti
-    if visti > 500 or livello > 12 then return
-    set visti to visti + 1
-    my considera(el)
-    try
-        set figli to UI elements of el
-        set quanti to count of figli
-    on error
-        return
-    end try
-    repeat with i from quanti to 1 by -1
-        my visita(item i of figli, livello + 1)
-    end repeat
-end visita
-
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return ""
-    tell process "WhatsApp"
-__MOSTRA__
-        try
-            set value of attribute "AXManualAccessibility" to true
-        end try
-        try
-            set value of attribute "AXEnhancedUserInterface" to true
-        end try
-        if (count of windows) is 0 then return ""
-        set finestra to window 1
-        set cima to item 2 of (position of finestra)
-        set alta to item 2 of (size of finestra)
-        set my soglia to cima + (alta * 0.58)
-        try
-            my considera(focused text area)
-        end try
-        my visita(finestra, 0)
-        if my trovata then return (miglioreX & "," & miglioreY & "," & miglioreL & "," & miglioreA)
-    end tell
-end tell
-return ""
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
-        timeout=12,
-    )
-    if not uscita:
-        return None
-    try:
-        x, y, larghezza, altezza = (
-            float(parte.strip()) for parte in uscita.split(",", 3)
-        )
-    except ValueError:
-        return None
-    return (x, y, larghezza, altezza)
-
-
-def _punto_casella_mac():
-    """Centro della casella di testo. Se non si legge, usa la finestra."""
-    rettangolo = _rettangolo_casella_mac()
-    if rettangolo is not None:
-        x, y, larghezza, altezza = rettangolo
-        return (x + (larghezza * 0.5), y + (altezza * 0.5))
-    uscita = _osascript(
-        """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return ""
-    tell process "WhatsApp"
-__MOSTRA__
-        if (count of windows) is 0 then return ""
-        set f to window 1
-        set px to item 1 of (position of f)
-        set py to item 2 of (position of f)
-        set w to item 1 of (size of f)
-        set h to item 2 of (size of f)
-        return (px + (w * 0.58)) & "," & (py + (h * 0.93))
-    end tell
-end tell
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
-        timeout=6,
-    )
-    if not uscita or "," not in uscita:
-        return None
-    try:
-        x, y = (float(parte.strip()) for parte in uscita.split(",", 1))
-    except ValueError:
-        return None
-    if x < -8000 or y < -8000 or x > 20000 or y > 20000:
-        return None
-    return (x, y)
-
-
-def _clicca_casella_reale_mac():
-    """Clic vero del mouse nel punto della casella di testo, come una persona."""
-    punto = _punto_casella_mac()
-    if not punto:
-        return False
-    return _clicca_punto_mac(punto[0], punto[1])
-
-
-def _rettangolo_finestra_mac():
-    """Posizione della finestra di WhatsApp: (x, y, larghezza, altezza)."""
-    uscita = _osascript(
-        """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return ""
-    tell process "WhatsApp"
-__MOSTRA__
-        if (count of windows) is 0 then return ""
-        set f to window 1
-        set px to item 1 of (position of f)
-        set py to item 2 of (position of f)
-        set w to item 1 of (size of f)
-        set h to item 2 of (size of f)
-        return px & "," & py & "," & w & "," & h
-    end tell
-end tell
-return ""
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
-        timeout=6,
-    )
-    if not uscita:
-        return None
-    try:
-        x, y, larghezza, altezza = (
-            float(parte.strip()) for parte in uscita.split(",", 3)
-        )
-    except ValueError:
-        return None
-    return (x, y, larghezza, altezza)
-
-
-def _clicca_invia_coordinate_mac():
-    """Clic vero sul pulsante Invia, subito a destra della casella di testo."""
-    rettangolo = _rettangolo_casella_mac()
-    if rettangolo is not None:
-        x, y, larghezza, altezza = rettangolo
-        x_pulsante = x + larghezza + 36
-        y_pulsante = y + (altezza * 0.5)
-        finestra = _rettangolo_finestra_mac()
-        if finestra is not None:
-            fx, fy, fw, fh = finestra
-            # Resta dentro la finestra: il pulsante è al bordo destro del riquadro.
-            x_pulsante = min(x_pulsante, fx + fw - 28)
-            y_pulsante = min(max(y_pulsante, fy + 10), fy + fh - 10)
-        return _clicca_punto_mac(x_pulsante, y_pulsante)
-    uscita = _osascript(
-        """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return ""
-    tell process "WhatsApp"
-__MOSTRA__
-        if (count of windows) is 0 then return ""
-        set f to window 1
-        set px to item 1 of (position of f)
-        set py to item 2 of (position of f)
-        set w to item 1 of (size of f)
-        set h to item 2 of (size of f)
-        return (px + (w * 0.945)) & "," & (py + (h * 0.935))
-    end tell
-end tell
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
-        timeout=6,
-    )
-    if not uscita or "," not in uscita:
-        return False
-    try:
-        x, y = (float(parte.strip()) for parte in uscita.split(",", 1))
-    except ValueError:
-        return False
-    if x < -8000 or y < -8000 or x > 20000 or y > 20000:
-        return False
-    return _clicca_punto_mac(x, y)
 
 
 def _testo_bozza():
@@ -4025,59 +3212,6 @@ def _chiudi_whatsapp_mac():
     )
 
 
-def _invia_con_whatsapp_desktop_mac_corpo(numero, testo, progresso=None):
-    global _progresso_attivo
-    _progresso_attivo = progresso
-    try:
-        return _invia_con_whatsapp_desktop_mac_passi(numero, testo, progresso)
-    finally:
-        _progresso_attivo = None
-
-
-def _invia_con_whatsapp_desktop_mac_passi(numero, testo, progresso=None):
-    global _blocco_nascondi, _casella_svuotata
-    _casella_svuotata = False
-    if progresso:
-        progresso(0.08)
-    _metti_app_dietro()
-    _ricorda_chi_e_davanti()
-    if not _apri_whatsapp_mac(numero, testo):
-        return False
-    if progresso:
-        progresso(0.18)
-    if _whatsapp_segnala_numero_errato_mac():
-        return False
-    aperto = _attendi_whatsapp_mac(8.0, progresso, 0.18, 0.5)
-    if not aperto and not _whatsapp_in_esecuzione_mac():
-        if not _apri_whatsapp_mac(numero, testo):
-            return False
-        aperto = _attendi_whatsapp_mac(6.0, progresso, 0.3, 0.5)
-    if (not aperto and not _whatsapp_in_esecuzione_mac()) or _whatsapp_segnala_numero_errato_mac():
-        return False
-    if not _accesso_desktop_whatsapp_pronto():
-        return False
-    _blocco_nascondi = True
-    try:
-        _attiva_whatsapp_mac()
-        if progresso:
-            progresso(0.45)
-        if not _apri_chat_con_testo_mac(numero, testo):
-            if not _ultimo_motivo_invio:
-                _ultimo_motivo_invio = "WhatsApp Desktop non ha preparato il messaggio nella chat."
-            return False
-        if not _invia_con_tasto_invio_mac(testo, progresso):
-            if not _ultimo_motivo_invio:
-                _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
-            return False
-        global _bozza_gia_scritta
-        _bozza_gia_scritta = None
-    finally:
-        _blocco_nascondi = False
-    if _whatsapp_segnala_numero_errato_mac():
-        return False
-    return True
-
-
 def _browser_web_mac_disponibile():
     return any(
         os.path.isdir(percorso)
@@ -4170,6 +3304,8 @@ def _whatsapp_desktop_disponibile():
 
 
 def _apri_url_whatsapp(base, numero, testo):
+    if sys.platform == "darwin":
+        return _apri_whatsapp_mac(numero, testo)
     from urllib.parse import quote
     # Il + va scritto come %2B: nel link di WhatsApp un + da solo diventa uno spazio.
     indirizzo = f"{base}?phone={numero}&text={quote(testo, safe='')}"
@@ -5625,39 +4761,79 @@ def _messaggio_uscito(hwnd, secondi):
         _attesa_invio(0.04)
 
 
-def _invia_con_tasto_invio(hwnd, progresso, testo_atteso=None):
-    """Il testo è già in casella: Invio parte subito, senza rileggere la finestra."""
-    global _ultimo_motivo_invio
+def _invia_bozza_con_invio(testo, progresso=None):
+    """L'unico invio, quello di Windows: clic nella casella, Invio, testo uscito."""
+    global _ultimo_motivo_invio, _bozza_gia_scritta
     _fase_invio("invio")
-    if _sta_registrando(hwnd):
-        _annulla_registrazione(hwnd)
-        return False
-    if testo_atteso is None:
-        if not _leggi_bozza_whatsapp().startswith("BOZZA:") and not _punto_invio_verde(hwnd):
+    if sys.platform == "darwin":
+        if _registrazione_mac():
+            _annulla_registrazione_mac()
             return False
-    if not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
-        return False
-    if testo_atteso is not None:
+        _attiva_whatsapp_mac()
+        if not _clicca_nel_testo_mac():
+            if not _ultimo_motivo_invio:
+                _ultimo_motivo_invio = (
+                    "Mac non è riuscito a entrare nella casella di WhatsApp. "
+                    "Controlla Accessibilità per il programma 10.5."
+                )
+            return False
+        time.sleep(0.12)
+        if not _premi_tasto_reale_mac(36):
+            _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
+            return False
+        _fase_invio("verifica")
+        uscito = _messaggio_uscito_mac(testo, 5.0)
+    else:
+        hwnd = _whatsapp_sopra
+        if _sta_registrando(hwnd):
+            _annulla_registrazione(hwnd)
+            return False
+        if not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
+            return False
         _fuoco_casella_testo(hwnd)
         if not _invia_input_windows([(0x0D, True), (0x0D, False)]):
             _rilascia_tasti_windows(0x0D)
             _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
             return False
-    else:
-        esito_clic = _clicca_invia_windows(testo_atteso)
-        if esito_clic == "bozza_diversa":
+        _fase_invio("verifica")
+        uscito = _messaggio_uscito(hwnd, 5.0)
+    if uscito:
+        _bozza_gia_scritta = None
+        if progresso is not None:
+            progresso(0.9)
+        return True
+    if not _ultimo_motivo_invio:
+        _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
+    return False
+
+
+def _invia_con_tasto_invio(hwnd, progresso, testo_atteso=None):
+    """Il testo è già in casella: Invio parte subito, senza rileggere la finestra."""
+    global _ultimo_motivo_invio
+    if testo_atteso is not None:
+        return _invia_bozza_con_invio(testo_atteso, progresso)
+    _fase_invio("invio")
+    if _sta_registrando(hwnd):
+        _annulla_registrazione(hwnd)
+        return False
+    if not _leggi_bozza_whatsapp().startswith("BOZZA:") and not _punto_invio_verde(hwnd):
+        return False
+    if not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
+        return False
+    esito_clic = _clicca_invia_windows(testo_atteso)
+    if esito_clic == "bozza_diversa":
+        return False
+    if esito_clic is False:
+        if not _fuoco_casella_automazione():
+            _fuoco_casella_testo(hwnd)
+            _attesa_invio(0.12, 0.84)
+        if not _whatsapp_ha_il_fuoco(hwnd):
+            _ultimo_motivo_invio = "WhatsApp Desktop ha perso il focus prima dell'invio."
             return False
-        if esito_clic is False:
-            if not _fuoco_casella_automazione():
-                _fuoco_casella_testo(hwnd)
-                _attesa_invio(0.12, 0.84)
-            if not _whatsapp_ha_il_fuoco(hwnd):
-                _ultimo_motivo_invio = "WhatsApp Desktop ha perso il focus prima dell'invio."
-                return False
-            if not _invia_input_windows([(0x0D, True), (0x0D, False)]):
-                _rilascia_tasti_windows(0x0D)
-                _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
-                return False
+        if not _invia_input_windows([(0x0D, True), (0x0D, False)]):
+            _rilascia_tasti_windows(0x0D)
+            _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
+            return False
     _fase_invio("verifica")
     if _messaggio_uscito(hwnd, 5.0):
         if progresso is not None:
@@ -5666,31 +4842,11 @@ def _invia_con_tasto_invio(hwnd, progresso, testo_atteso=None):
     return False
 
 
-def _invia_col_pulsante_verde(hwnd, numero, testo, progresso):
-    """Preme il pulsante verde solo quando il testo è nella casella, e controlla che esca."""
-    _metti_whatsapp_cliccabile(hwnd)
-    if _sta_registrando(hwnd):
-        _annulla_registrazione(hwnd)
-    punto = _aspetta_pulsante_verde(hwnd, 8)
-    if not punto:
-        _metti_whatsapp_cliccabile(hwnd)
-        _porta_fuoco_whatsapp(hwnd)
-        if not _apri_url_whatsapp("whatsapp://send", numero, testo):
-            return False
-        time.sleep(1.2)
-        punto = _aspetta_pulsante_verde(hwnd, 6)
-    if not punto:
-        return False
-    return _invia_con_tasto_invio(hwnd, progresso)
-
-
 def _invia_con_whatsapp_desktop(numero, testo, progresso=None):
     """Apre la chat in WhatsApp Desktop e invia il testo con Invio."""
     _occupa_invio_whatsapp()
     try:
         _inizia_app_dietro()
-        if sys.platform == "darwin":
-            return _invia_con_whatsapp_desktop_mac_corpo(numero, testo, progresso)
         return _invia_con_whatsapp_desktop_corpo(numero, testo, progresso)
     finally:
         try:
@@ -5734,28 +4890,51 @@ def _invia_con_whatsapp_desktop_passi(numero, testo, progresso=None):
         progresso(0.18)
     if _whatsapp_segnala_numero_errato():
         return False
-    hwnd = _finestra_whatsapp() or _attendi_finestra_whatsapp(8.0, progresso, 0.18, 0.5)
-    if not hwnd:
-        _rivela_whatsapp_nascosto()
-        if not _apri_url_whatsapp("whatsapp://send", numero, testo):
+    if sys.platform == "darwin":
+        aperto = _attendi_whatsapp_mac(8.0, progresso, 0.18, 0.5)
+        if not aperto and not _whatsapp_in_esecuzione_mac():
+            if not _apri_url_whatsapp("whatsapp://send", numero, testo):
+                return False
+            aperto = _attendi_whatsapp_mac(6.0, progresso, 0.3, 0.5)
+        if (not aperto and not _whatsapp_in_esecuzione_mac()) or _whatsapp_segnala_numero_errato():
             return False
-        hwnd = _attendi_finestra_whatsapp(6.0, progresso, 0.35, 0.5)
-    if not hwnd or _whatsapp_segnala_numero_errato():
-        return False
-    _whatsapp_sopra = hwnd
+        hwnd = None
+        if not _accesso_desktop_whatsapp_pronto():
+            return False
+    else:
+        hwnd = _finestra_whatsapp() or _attendi_finestra_whatsapp(8.0, progresso, 0.18, 0.5)
+        if not hwnd:
+            _rivela_whatsapp_nascosto()
+            if not _apri_url_whatsapp("whatsapp://send", numero, testo):
+                return False
+            hwnd = _attendi_finestra_whatsapp(6.0, progresso, 0.35, 0.5)
+        if not hwnd or _whatsapp_segnala_numero_errato():
+            return False
+        _whatsapp_sopra = hwnd
     _blocco_nascondi = True
     try:
-        _metti_whatsapp_cliccabile(hwnd)
+        if sys.platform == "darwin":
+            _attiva_whatsapp_mac()
+        else:
+            _metti_whatsapp_cliccabile(hwnd)
         if progresso:
             progresso(0.45)
-        if not _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=True):
-            _ripristina_campo_testo_vuoto(hwnd)
-            if not _accesso_desktop_whatsapp_pronto():
-                return False
-            _ultimo_motivo_invio = "WhatsApp Desktop non ha preparato il messaggio nella chat."
+        pronta = (
+            _apri_chat_con_testo_mac(numero, testo)
+            if sys.platform == "darwin"
+            else _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=True)
+        )
+        if not pronta:
+            if sys.platform != "darwin":
+                _ripristina_campo_testo_vuoto(hwnd)
+                if not _accesso_desktop_whatsapp_pronto():
+                    return False
+            if not _ultimo_motivo_invio:
+                _ultimo_motivo_invio = "WhatsApp Desktop non ha preparato il messaggio nella chat."
             return False
         if not _invia_con_tasto_invio(hwnd, progresso, testo_atteso=testo):
-            _ripristina_campo_testo_vuoto(hwnd)
+            if sys.platform != "darwin":
+                _ripristina_campo_testo_vuoto(hwnd)
             if not _ultimo_motivo_invio:
                 _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
             return False
@@ -5770,6 +4949,8 @@ def _invia_con_whatsapp_desktop_passi(numero, testo, progresso=None):
 
 def _whatsapp_segnala_numero_errato():
     """Vero se WhatsApp ha aperto l'avviso che il numero non è valido."""
+    if sys.platform == "darwin":
+        return _whatsapp_segnala_numero_errato_mac()
     import ctypes
     from ctypes import wintypes
 
