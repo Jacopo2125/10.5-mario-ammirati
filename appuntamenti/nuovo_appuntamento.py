@@ -1090,6 +1090,8 @@ def _inizia_app_dietro():
     """WhatsApp va davanti. La finestra del programma resta chiudibile con la X."""
     global _app_dietro, _whatsapp_davanti_mac
     _app_dietro = True
+    if sys.platform == "darwin":
+        _whatsapp_davanti_mac = True
     _metti_app_dietro()
 
 
@@ -1109,23 +1111,56 @@ def _mostra_barre_mac():
         QApplication.processEvents()
 
 
+def _blocco_mostra_whatsapp_mac():
+    """Dentro `tell process "WhatsApp"`: finestra visibile, non minimizzata, sullo schermo."""
+    return """
+set visible to true
+set frontmost to true
+if (count of windows) > 0 then
+    set eraNascosta to false
+    try
+        if value of attribute "AXMinimized" of window 1 is true then
+            set value of attribute "AXMinimized" of window 1 to false
+            set eraNascosta to true
+        end if
+    end try
+    set pxMostra to item 1 of (position of window 1)
+    set pyMostra to item 2 of (position of window 1)
+    set wMostra to item 1 of (size of window 1)
+    set hMostra to item 2 of (size of window 1)
+    if pxMostra < -3000 or pyMostra < -3000 or wMostra < 400 or hMostra < 300 then
+        set position of window 1 to {80, 60}
+        set size of window 1 to {1100, 800}
+        set eraNascosta to true
+    end if
+    if eraNascosta then delay 0.15
+end if
+"""
+
+
 def _attiva_whatsapp_mac():
-    """Dà il fuoco a WhatsApp. La finestra resta fuori schermo, salvo l'accesso."""
+    """Porta WhatsApp davanti, con la finestra visibile sullo schermo. True se la finestra c'è."""
     if _mostra_accesso:
         _mostra_whatsapp_sullo_schermo()
-        return
-    _osascript(
+        return True
+    uscita = _osascript(
         """
+tell application "WhatsApp" to activate
 tell application "System Events"
-    if exists process "WhatsApp" then
-        tell process "WhatsApp"
-            set frontmost to true
-        end tell
-    end if
+    if not (exists process "WhatsApp") then return "no"
+    tell process "WhatsApp"
+__MOSTRA__
+        if (count of windows) is 0 then return "no"
+        set px to item 1 of (position of window 1)
+        set py to item 2 of (position of window 1)
+        if px < -3000 or py < -3000 then return "no"
+    end tell
 end tell
-""",
-        timeout=3,
+return "ok"
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
+        timeout=4,
     )
+    return uscita == "ok"
 
 
 def _tieni_whatsapp_davanti_mac(forza=False):
@@ -1543,23 +1578,19 @@ end tell
 
 
 def _attendi_whatsapp_mac(secondi, progresso=None, da=None, a=None):
-    if _e_whatsapp_mac(_app_davanti_mac()):
-        if progresso is not None and a is not None:
-            progresso(a)
-        return True
-    _attiva_whatsapp_mac()
+    """Aspetta che la finestra di WhatsApp sia visibile sullo schermo, non solo il processo."""
     inizio = time.time()
     while time.time() - inizio < secondi:
         if progresso is not None and da is not None and a is not None and secondi > 0:
             fatto = min(1.0, (time.time() - inizio) / secondi)
             progresso(da + (a - da) * fatto)
-        if _e_whatsapp_mac(_app_davanti_mac()):
+        if _attiva_whatsapp_mac():
             if progresso is not None and a is not None:
                 progresso(a)
             return True
-        if not _pausa(0.3):
+        if not _pausa(0.25):
             return False
-    return _e_whatsapp_mac(_app_davanti_mac())
+    return False
 
 
 def _testo_numero_non_valido(titolo):
@@ -1954,7 +1985,7 @@ def _apri_whatsapp_mac(numero, testo):
     )
     try:
         subprocess.Popen(
-            ["open", "-g", indirizzo],
+            ["open", indirizzo],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -2269,15 +2300,16 @@ def _annulla_registrazione_mac():
     _fondo_cache_mac = None
     _osascript(
         """
+tell application "WhatsApp" to activate
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
-        set frontmost to true
+__MOSTRA__
         key code 53
     end tell
 end tell
 return "ok"
-""",
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
         timeout=4,
     )
 
@@ -2353,16 +2385,17 @@ def _svuota_bozza_mac():
     time.sleep(0.2)
     _osascript(
         """
+tell application "WhatsApp" to activate
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
-        set frontmost to true
+__MOSTRA__
         keystroke "a" using command down
         key code 51
     end tell
 end tell
 return "ok"
-""",
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
         timeout=4,
     )
     time.sleep(0.25)
@@ -2469,29 +2502,33 @@ def _invia_con_tasto_invio_mac(testo, progresso=None):
 
 
 def _premi_invio_mac(testo, progresso=None, gia_pronto=False):
-    """Preme Invio senza mostrare WhatsApp e senza cliccare il microfono."""
+    """Preme Invio sulla chat visibile, senza cliccare il microfono."""
     del gia_pronto
     return _invia_con_tasto_invio_mac(testo, progresso)
 
 
 def _clicca_casella_mac():
-    """Mette il cursore nella casella in basso, dove WhatsApp scrive il messaggio."""
+    """Mette il cursore nella casella in basso, sulla finestra visibile di WhatsApp."""
     uscita = _osascript(
         """
+tell application "WhatsApp" to activate
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
+__MOSTRA__
         if (count of windows) is 0 then return "no"
         set f to window 1
         set px to item 1 of (position of f)
         set py to item 2 of (position of f)
         set w to item 1 of (size of f)
         set h to item 2 of (size of f)
+        if px < -3000 or py < -3000 then return "no"
     end tell
-        click at {px + (w * 0.58), py + (h * 0.93)}
+    tell process "WhatsApp" to set frontmost to true
+    click at {px + (w * 0.58), py + (h * 0.93)}
 end tell
 return "ok"
-""",
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
         timeout=6,
     )
     if uscita is None and _mac_manca_permesso_controllo():
@@ -2501,19 +2538,20 @@ return "ok"
 
 
 def _invio_mac(comando, rapido=False):
-    """Manda A capo a WhatsApp, senza portare la finestra sullo schermo."""
+    """Manda Invio a WhatsApp con la finestra visibile e davanti."""
     del rapido
     modificatore = " using command down" if comando else ""
     script = """
+tell application "WhatsApp" to activate
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
-        set frontmost to true
+__MOSTRA__
         key code 36__MOD__
     end tell
 end tell
 return "ok"
-"""
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac())
     uscita = _osascript(script.replace("__MOD__", modificatore), timeout=4)
     if uscita is None and _mac_manca_permesso_controllo():
         global _ultimo_motivo_invio
@@ -2530,20 +2568,21 @@ def _ripristina_appunti_mac(testo):
 
 
 def _copia_casella_mac(rapido=False):
-    """Copia il testo della casella senza mostrare WhatsApp."""
+    """Copia il testo della casella, con WhatsApp visibile e davanti."""
     del rapido
     script = """
+tell application "WhatsApp" to activate
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
-        set frontmost to true
+__MOSTRA__
         keystroke "a" using command down
         delay 0.05
         keystroke "c" using command down
     end tell
 end tell
 return "ok"
-"""
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac())
     uscita = _osascript(script, timeout=4)
     if uscita is None and _mac_manca_permesso_controllo():
         global _ultimo_motivo_invio
@@ -2572,14 +2611,15 @@ def _invia_dagli_appunti_mac():
         return False
     if not _osascript(
         """
+tell application "WhatsApp" to activate
 tell application "System Events"
     tell process "WhatsApp"
-        set frontmost to true
+__MOSTRA__
         key code 36
     end tell
 end tell
 return "ok"
-""",
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
         timeout=8,
     ):
         return False
@@ -2683,10 +2723,11 @@ on visita(el, livello)
         end repeat
     end visita
 
+tell application "WhatsApp" to activate
 tell application "System Events"
     if not (exists process "WhatsApp") then return ""
     tell process "WhatsApp"
-        set frontmost to true
+__MOSTRA__
         try
             set value of attribute "AXManualAccessibility" to true
         end try
@@ -2716,7 +2757,9 @@ end tell
 if haCampo and (miglioreTesto contains "10.5") then return "BOZZA:" & miglioreTesto
 if haCampo then return "VUOTA"
 return ""
-""".replace("__PREMI__", "true" if premi else "false")
+""".replace("__PREMI__", "true" if premi else "false").replace(
+        "__MOSTRA__", _blocco_mostra_whatsapp_mac()
+    )
 
 
 def _clicca_invia_mac():
