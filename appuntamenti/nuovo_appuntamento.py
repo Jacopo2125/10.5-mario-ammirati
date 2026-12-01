@@ -2478,12 +2478,12 @@ def _messaggio_uscito_mac(secondi):
 
 
 def _invia_con_tasto_invio_mac(testo, progresso=None):
-    """Il testo è nel campo: preme Invia in tre modi, come fa Windows con il pulsante.
+    """Il testo è nel campo: preme Invia da solo, senza toccare nulla.
 
-    Sul Mac il solo tasto Invio non basta: WhatsApp spesso tiene il fuoco fuori
-    dalla casella, quindi il tasto non arriva al messaggio. Si prova prima
-    Invio, poi il fuoco vero sulla casella, poi il pulsante Invia
-    dell'interfaccia e infine un clic vero sul pulsante.
+    Sul Mac il solo Invio simulato non basta: WhatsApp spesso tiene il fuoco
+    fuori dalla casella. Si prova prima un clic vero nella casella + Invio
+    vero, poi un clic vero sul pulsante Invia, poi il fuoco via accessibilità
+    e infine la pressione del pulsante Invia dell'interfaccia.
     """
     global _bozza_gia_scritta, _ultimo_motivo_invio
     _fase_invio("invio")
@@ -2495,26 +2495,28 @@ def _invia_con_tasto_invio_mac(testo, progresso=None):
     uscito = False
     for tentativo in range(4):
         _attiva_whatsapp_mac()
+        _attesa_invio(0.15)
         if tentativo == 0:
-            _clicca_casella_mac()
-            _attesa_invio(0.2, 0.84)
-            _invio_mac(comando=False, rapido=True)
+            # Come una persona: clic vero del mouse nella casella e Invio vero.
+            _clicca_casella_reale_mac()
+            _attesa_invio(0.25, 0.84)
+            _premi_tasto_reale_mac(36)
         elif tentativo == 1:
-            # Mette il fuoco nella casella vera e preme Invio da lì.
-            _tasto_invio_mac()
-        elif tentativo == 2:
-            # Preme il pulsante Invia dell'interfaccia, come su Windows.
-            _clicca_invia_mac()
-            _attesa_invio(0.2, 0.86)
-        else:
-            # Ultimo tentativo: clic vero sul pulsante solo se il testo è ancora lì.
+            # Clic vero del mouse sul pulsante Invia, solo se il testo è ancora lì.
             if (
                 _campo_ha_questo_messaggio_mac(testo) is not True
                 and _verde_mac() is not True
             ):
                 break
             _clicca_invia_coordinate_mac()
-            _attesa_invio(0.2, 0.88)
+            _attesa_invio(0.25, 0.86)
+        elif tentativo == 2:
+            # Fuoco sulla casella fatto dall'accessibilità, poi Invio.
+            _tasto_invio_mac()
+        else:
+            # Ultimo tentativo: pulsante Invia dell'interfaccia (AXPress).
+            _clicca_invia_mac()
+            _attesa_invio(0.2, 0.9)
         _fase_invio("verifica")
         if _messaggio_uscito_mac(1.8) or _testo_uscito_mac(testo, False):
             uscito = True
@@ -2892,7 +2894,11 @@ def _clicca_invia_mac():
 
 
 def _clicca_punto_mac(x, y):
-    """Clic vero del mouse sul Mac, nel punto indicato dello schermo."""
+    """Clic vero del mouse sul Mac, nel punto indicato dello schermo.
+
+    Usa gli eventi di sistema (CoreGraphics), gli stessi che genera un mouse
+    fisico: non è un clic simulato da AppleScript.
+    """
     try:
         grafica = ctypes.CDLL(
             "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
@@ -2903,6 +2909,8 @@ def _clicca_punto_mac(x, y):
     class PUNTO(ctypes.Structure):
         _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
 
+    grafica.CGEventSourceCreate.restype = ctypes.c_void_p
+    grafica.CGEventSourceCreate.argtypes = [ctypes.c_int32]
     grafica.CGEventCreateMouseEvent.restype = ctypes.c_void_p
     grafica.CGEventCreateMouseEvent.argtypes = [
         ctypes.c_void_p, ctypes.c_uint32, PUNTO, ctypes.c_uint32,
@@ -2912,19 +2920,243 @@ def _clicca_punto_mac(x, y):
     grafica.CFRelease.restype = None
     grafica.CFRelease.argtypes = [ctypes.c_void_p]
 
+    fonte = grafica.CGEventSourceCreate(1)  # stato HID: eventi veri
     punto = PUNTO(float(x), float(y))
     for tipo in (5, 1, 2):  # sposta, premi, rilascia
-        evento = grafica.CGEventCreateMouseEvent(None, tipo, punto, 0)
+        evento = grafica.CGEventCreateMouseEvent(fonte, tipo, punto, 0)
         if not evento:
+            if fonte:
+                grafica.CFRelease(fonte)
             return False
         grafica.CGEventPost(0, evento)
         grafica.CFRelease(evento)
         time.sleep(0.06)
+    if fonte:
+        grafica.CFRelease(fonte)
     return True
 
 
+def _premi_tasto_reale_mac(codice):
+    """Premi e rilascia un tasto con gli eventi veri di macOS (come la tastiera)."""
+    try:
+        grafica = ctypes.CDLL(
+            "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+        )
+    except OSError:
+        return False
+    grafica.CGEventSourceCreate.restype = ctypes.c_void_p
+    grafica.CGEventSourceCreate.argtypes = [ctypes.c_int32]
+    grafica.CGEventCreateKeyboardEvent.restype = ctypes.c_void_p
+    grafica.CGEventCreateKeyboardEvent.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint16, ctypes.c_bool,
+    ]
+    grafica.CGEventPost.restype = None
+    grafica.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    grafica.CFRelease.restype = None
+    grafica.CFRelease.argtypes = [ctypes.c_void_p]
+
+    fonte = grafica.CGEventSourceCreate(1)
+    for giu in (True, False):
+        evento = grafica.CGEventCreateKeyboardEvent(fonte, int(codice), giu)
+        if not evento:
+            if fonte:
+                grafica.CFRelease(fonte)
+            return False
+        grafica.CGEventPost(0, evento)
+        grafica.CFRelease(evento)
+        time.sleep(0.05)
+    if fonte:
+        grafica.CFRelease(fonte)
+    return True
+
+
+def _rettangolo_casella_mac():
+    """Posizione della casella di testo in basso: (x, y, larghezza, altezza)."""
+    uscita = _osascript(
+        """
+global miglioreFondo, miglioreX, miglioreY, miglioreL, miglioreA, trovata, soglia, visti
+set miglioreFondo to -1
+set miglioreX to 0
+set miglioreY to 0
+set miglioreL to 0
+set miglioreA to 0
+set trovata to false
+set visti to 0
+
+on considera(el)
+    global miglioreFondo, miglioreX, miglioreY, miglioreL, miglioreA, trovata, soglia
+    try
+        set ruolo to role of el as text
+    on error
+        return
+    end try
+    if ruolo is not "AXTextArea" and ruolo is not "AXTextField" then return
+    try
+        set x to item 1 of (position of el)
+        set y to item 2 of (position of el)
+        set l to item 1 of (size of el)
+        set a to item 2 of (size of el)
+        set letto to value of el as text
+    on error
+        return
+    end try
+    if l < 160 or a < 18 or a > 520 then return
+    if (y + a) < soglia then return
+    if (y + a) < miglioreFondo then return
+    if not (letto contains "10.5") then return
+    set miglioreFondo to y + a
+    set miglioreX to x
+    set miglioreY to y
+    set miglioreL to l
+    set miglioreA to a
+    set trovata to true
+end considera
+
+on visita(el, livello)
+    global visti
+    if visti > 500 or livello > 12 then return
+    set visti to visti + 1
+    my considera(el)
+    try
+        set figli to UI elements of el
+        set quanti to count of figli
+    on error
+        return
+    end try
+    repeat with i from quanti to 1 by -1
+        my visita(item i of figli, livello + 1)
+    end repeat
+end visita
+
+tell application "WhatsApp" to activate
+tell application "System Events"
+    if not (exists process "WhatsApp") then return ""
+    tell process "WhatsApp"
+__MOSTRA__
+        try
+            set value of attribute "AXManualAccessibility" to true
+        end try
+        try
+            set value of attribute "AXEnhancedUserInterface" to true
+        end try
+        if (count of windows) is 0 then return ""
+        set finestra to window 1
+        set cima to item 2 of (position of finestra)
+        set alta to item 2 of (size of finestra)
+        set my soglia to cima + (alta * 0.58)
+        try
+            my considera(focused text area)
+        end try
+        my visita(finestra, 0)
+        if my trovata then return (miglioreX & "," & miglioreY & "," & miglioreL & "," & miglioreA)
+    end tell
+end tell
+return ""
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
+        timeout=12,
+    )
+    if not uscita:
+        return None
+    try:
+        x, y, larghezza, altezza = (
+            float(parte.strip()) for parte in uscita.split(",", 3)
+        )
+    except ValueError:
+        return None
+    return (x, y, larghezza, altezza)
+
+
+def _punto_casella_mac():
+    """Centro della casella di testo. Se non si legge, usa la finestra."""
+    rettangolo = _rettangolo_casella_mac()
+    if rettangolo is not None:
+        x, y, larghezza, altezza = rettangolo
+        return (x + (larghezza * 0.5), y + (altezza * 0.5))
+    uscita = _osascript(
+        """
+tell application "WhatsApp" to activate
+tell application "System Events"
+    if not (exists process "WhatsApp") then return ""
+    tell process "WhatsApp"
+__MOSTRA__
+        if (count of windows) is 0 then return ""
+        set f to window 1
+        set px to item 1 of (position of f)
+        set py to item 2 of (position of f)
+        set w to item 1 of (size of f)
+        set h to item 2 of (size of f)
+        return (px + (w * 0.58)) & "," & (py + (h * 0.93))
+    end tell
+end tell
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
+        timeout=6,
+    )
+    if not uscita or "," not in uscita:
+        return None
+    try:
+        x, y = (float(parte.strip()) for parte in uscita.split(",", 1))
+    except ValueError:
+        return None
+    if x < 0 or y < 0:
+        return None
+    return (x, y)
+
+
+def _clicca_casella_reale_mac():
+    """Clic vero del mouse nel punto della casella di testo, come una persona."""
+    punto = _punto_casella_mac()
+    if not punto:
+        return False
+    return _clicca_punto_mac(punto[0], punto[1])
+
+
+def _rettangolo_finestra_mac():
+    """Posizione della finestra di WhatsApp: (x, y, larghezza, altezza)."""
+    uscita = _osascript(
+        """
+tell application "WhatsApp" to activate
+tell application "System Events"
+    if not (exists process "WhatsApp") then return ""
+    tell process "WhatsApp"
+__MOSTRA__
+        if (count of windows) is 0 then return ""
+        set f to window 1
+        set px to item 1 of (position of f)
+        set py to item 2 of (position of f)
+        set w to item 1 of (size of f)
+        set h to item 2 of (size of f)
+        return px & "," & py & "," & w & "," & h
+    end tell
+end tell
+return ""
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
+        timeout=6,
+    )
+    if not uscita:
+        return None
+    try:
+        x, y, larghezza, altezza = (
+            float(parte.strip()) for parte in uscita.split(",", 3)
+        )
+    except ValueError:
+        return None
+    return (x, y, larghezza, altezza)
+
+
 def _clicca_invia_coordinate_mac():
-    """Ultimo tentativo: clic vero sul pulsante Invia in basso a destra."""
+    """Clic vero sul pulsante Invia, subito a destra della casella di testo."""
+    rettangolo = _rettangolo_casella_mac()
+    if rettangolo is not None:
+        x, y, larghezza, altezza = rettangolo
+        x_pulsante = x + larghezza + 22
+        y_pulsante = y + (altezza * 0.5)
+        finestra = _rettangolo_finestra_mac()
+        if finestra is not None:
+            fx, fy, fw, fh = finestra
+            # Resta dentro la finestra: il pulsante è al bordo destro del riquadro.
+            x_pulsante = min(x_pulsante, fx + fw - 28)
+            y_pulsante = min(max(y_pulsante, fy + 10), fy + fh - 10)
+        return _clicca_punto_mac(x_pulsante, y_pulsante)
     uscita = _osascript(
         """
 tell application "WhatsApp" to activate
