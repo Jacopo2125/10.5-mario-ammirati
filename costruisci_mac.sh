@@ -36,7 +36,8 @@ echo "Uso $($interprete --version)"
 source .venv-mac/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt pyinstaller
-PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium
+# Il browser di Playwright non entra nell'app: la firma di macOS lo rifiuta.
+# WhatsApp Desktop resta la via principale. Il Web usa Chrome o Edge del Mac.
 
 python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --name "10.5 Mario Ammirati" \
