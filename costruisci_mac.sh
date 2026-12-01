@@ -78,11 +78,12 @@ else
 fi
 
 xattr -cr "$app" 2>/dev/null || true
-# Assistant, Designer e Linguist sono strumenti di Qt. Un collegamento interno
-# fa fallire la firma, e l'agenda non li apre.
-find "$app/Contents" -type d -name '*__dot__app' -prune -exec rm -rf {} +
-codesign --force --deep --sign - "$app"
-codesign --verify --deep --strict "$app"
+# Non si firma tutto l'albero: dentro Qt c'è un collegamento circolare e la firma
+# si interrompe. Si firma solo il programma. La prima apertura resta col tasto destro.
+eseguibile="$app/Contents/MacOS/10.5 Mario Ammirati"
+if [[ -f "$eseguibile" ]]; then
+    codesign --force --sign - "$eseguibile" || true
+fi
 
 # Un solo file da scaricare su Windows e copiare sul Mac.
 # Dentro c'è l'app: Windows non la apre e non la trasforma in .exe.
