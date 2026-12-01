@@ -11,16 +11,10 @@ concurrency:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            suffisso: AppleSilicon
-          - runner: macos-15-intel
-            suffisso: Intel
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -37,27 +31,14 @@ jobs:
           PYTHON: python3
 
       - name: Dai un nome al file
-        run: mv dist/10.5_Mario_Ammirati.dmg "dist/10.5_Mario_Ammirati_${{ matrix.suffisso }}.dmg"
+        run: mv dist/10.5_Mario_Ammirati.dmg dist/10.5_Mario_Ammirati_AppleSilicon.dmg
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Applicazione-Mac-${{ matrix.suffisso }}
-          path: dist/10.5_Mario_Ammirati_${{ matrix.suffisso }}.dmg
+          name: Applicazione-Mac
+          path: dist/10.5_Mario_Ammirati_AppleSilicon.dmg
           if-no-files-found: error
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Scarica i due file
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
 
       - name: Pubblica il file da scaricare
         uses: ncipollo/release-action@v1
@@ -66,13 +47,11 @@ jobs:
           name: Applicazione per macOS
           allowUpdates: true
           replacesArtifacts: true
-          artifacts: "dist/*.dmg"
+          artifacts: dist/10.5_Mario_Ammirati_AppleSilicon.dmg
           prerelease: true
           body: |
             Questo è il programma per il Mac, non un .exe di Windows.
-            Scarica il file giusto:
-            - 10.5_Mario_Ammirati_AppleSilicon.dmg → Mac con chip M1/M2/M3/M4
-            - 10.5_Mario_Ammirati_Intel.dmg → Mac con processore Intel
+            Vale per i Mac con chip Apple Silicon (M1/M2/M3/M4).
             Apri il .dmg, trascina «10.5 Mario Ammirati.app» in Applicazioni.
             La prima volta aprila con il tasto destro, poi Apri.
             Il file .env va messo accanto all'app.

@@ -46,7 +46,7 @@ workflow:
 
 | File | Cosa produce |
 | --- | --- |
-| `.github/workflows/build-mac.yml` | `10.5_Mario_Ammirati_AppleSilicon.dmg` e `10.5_Mario_Ammirati_Intel.dmg` |
+| `.github/workflows/build-mac.yml` | `10.5_Mario_Ammirati_AppleSilicon.dmg` (Mac con chip M1/M2/M3/M4) |
 | `.github/workflows/build-windows.yml` | `10.5_Mario_Ammirati_Windows.zip` |
 
 Procedura:
@@ -60,13 +60,13 @@ Procedura:
 2. Su GitHub → scheda **Actions** → partono "Build macOS App" e
    "Build Windows App" (si possono anche avviare a mano con *Run workflow*).
 3. Quando sono verdi, i file sono pronti in **Releases**:
-   - `app-macos` → i due `.dmg`
-   - `app-windows` → lo `.zip`
-4. Scarica il `.dmg` giusto e copialo sul Mac.
+   - `app-macos` → `10.5_Mario_Ammirati_AppleSilicon.dmg`
+   - `app-windows` → `10.5_Mario_Ammirati_Windows.zip`
+4. Scarica il `.dmg` e copialo sul Mac.
 
-Quale DMG? Mela → *Informazioni su questo Mac*:
-- **Chip Apple M1/M2/M3/M4** → `AppleSilicon`
-- **Processore Intel** → `Intel`
+Se in futuro il Mac fosse Intel, basta cambiare una riga in
+`.github/workflows/build-mac.yml`: `runs-on: macos-latest` →
+`runs-on: macos-15-intel`.
 
 La prima volta il file `.dmg` va aperto e l'app trascinata in *Applicazioni*.
 L'app non è firmata con un certificato Apple: al primo avvio tasto destro
