@@ -19,5 +19,8 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Sistema
+        run: sw_vers && uname -m
+
       - name: Prova il clic di Invio
         run: python3 prove/prova_clic_mac.py
