@@ -2477,13 +2477,25 @@ def _messaggio_uscito_mac(secondi):
         _attesa_invio(0.12)
 
 
+def _clicca_verde_mac():
+    """Clic vero sul pulsante verde in basso a destra, se è visibile."""
+    if _verde_mac() is not True:
+        return False
+    finestra = _rettangolo_finestra_mac()
+    if finestra is None:
+        return False
+    fx, fy, fw, fh = finestra
+    # Stessa zona usata da _guarda_fondo_mac per trovare il verde.
+    return _clicca_punto_mac(fx + (fw * 0.935), fy + (fh * 0.925))
+
+
 def _invia_con_tasto_invio_mac(testo, progresso=None):
     """Il testo è nel campo: preme Invia da solo, senza toccare nulla.
 
     Sul Mac il solo Invio simulato non basta: WhatsApp spesso tiene il fuoco
-    fuori dalla casella. Si prova prima un clic vero nella casella + Invio
-    vero, poi un clic vero sul pulsante Invia, poi il fuoco via accessibilità
-    e infine la pressione del pulsante Invia dell'interfaccia.
+    fuori dalla casella. Si prova prima il pulsante Invia vero (accessibilità),
+    poi il clic vero sul pulsante verde, poi clic nella casella + Invio vero,
+    infine il fuoco via accessibilità + Invio.
     """
     global _bozza_gia_scritta, _ultimo_motivo_invio
     _fase_invio("invio")
@@ -2492,39 +2504,49 @@ def _invia_con_tasto_invio_mac(testo, progresso=None):
         return False
     if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
         return False
+
     uscito = False
-    for tentativo in range(4):
+    for tentativo in range(5):
         _attiva_whatsapp_mac()
-        _attesa_invio(0.15)
+        _attesa_invio(0.2)
+        # Se nel frattempo è partito, non toccare altro.
+        if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
+            uscito = True
+            break
+
         if tentativo == 0:
-            # Come una persona: clic vero del mouse nella casella e Invio vero.
-            _clicca_casella_reale_mac()
+            # Come Windows: preme il pulsante Invia vero dell'interfaccia.
+            _clicca_invia_mac()
             _attesa_invio(0.25, 0.84)
-            _premi_tasto_reale_mac(36)
         elif tentativo == 1:
-            # Clic vero del mouse sul pulsante Invia, solo se il testo è ancora lì.
-            if (
-                _campo_ha_questo_messaggio_mac(testo) is not True
-                and _verde_mac() is not True
-            ):
-                break
-            _clicca_invia_coordinate_mac()
+            # Clic vero del mouse sul pulsante verde visibile.
+            if not _clicca_verde_mac():
+                _clicca_invia_coordinate_mac()
             _attesa_invio(0.25, 0.86)
         elif tentativo == 2:
-            # Fuoco sulla casella fatto dall'accessibilità, poi Invio.
+            # Clic vero nella casella e Invio vero da tastiera.
+            _clicca_casella_reale_mac()
+            _attesa_invio(0.25, 0.88)
+            _premi_tasto_reale_mac(36)
+        elif tentativo == 3:
+            # Fuoco accessibilità sulla casella e Invio.
             _tasto_invio_mac()
-        else:
-            # Ultimo tentativo: pulsante Invia dell'interfaccia (AXPress).
-            _clicca_invia_mac()
             _attesa_invio(0.2, 0.9)
+        else:
+            # Ultimo tentativo: clic sul pulsante verde/coordinate, solo se c'è testo.
+            if _campo_ha_questo_messaggio_mac(testo) is True or _verde_mac() is True:
+                if not _clicca_verde_mac():
+                    _clicca_invia_coordinate_mac()
+                _attesa_invio(0.2, 0.92)
+
         _fase_invio("verifica")
-        if _messaggio_uscito_mac(1.8) or _testo_uscito_mac(testo, False):
+        if _messaggio_uscito_mac(2.2) or _testo_uscito_mac(testo, False):
             uscito = True
             break
         if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
-            # La casella non contiene più il messaggio: è partito.
             uscito = True
             break
+
     if not uscito and _campo_ha_questo_messaggio_mac(testo) is True:
         _ultimo_motivo_invio = (
             "Mac non è riuscito a premere Invia dentro WhatsApp. "
@@ -2873,6 +2895,35 @@ __MOSTRA__
             my visita(focused text area, 0)
         end try
         if not trovato then my visita(finestra, 0)
+        if not trovato then
+            -- Fallback: pulsante in basso a destra, dove sta Invia quando c'è testo.
+            set px to item 1 of (position of finestra)
+            set py to item 2 of (position of finestra)
+            set lw to item 1 of (size of finestra)
+            set lh to item 2 of (size of finestra)
+            try
+                set lista to entire contents of finestra
+            on error
+                set lista to {}
+            end try
+            repeat with el in lista
+                try
+                    if role of el is "AXButton" then
+                        set bx to item 1 of (position of el)
+                        set by to item 2 of (position of el)
+                        set bw to item 1 of (size of el)
+                        set bh to item 2 of (size of el)
+                        if bx > (px + (lw * 0.88)) and by > (py + (lh * 0.84)) and bw > 12 and bw < 140 and bh > 12 and bh < 140 then
+                            set t to my nomePulsante(el) as text
+                            if not (t contains "registr") and not (t contains "alleg") and not (t contains "attach") and not (t contains "voice") and not (t contains "microfon") and not (t contains "Emoji") and not (t contains "emoji") and not (t contains "Sticker") and not (t contains "sticker") then
+                                perform action "AXPress" of el
+                                return "PREMUTO"
+                            end if
+                        end if
+                    end if
+                end try
+            end repeat
+        end if
         if trovato then return "PREMUTO"
     end tell
 end tell
