@@ -782,48 +782,6 @@ def _libera_invio_whatsapp():
     _lock_invio_whatsapp = None
 
 
-def _invio_whatsapp_in_corso():
-    """Vero mentre un messaggio sta uscendo e WhatsApp deve restare nascosto."""
-    if _invii_whatsapp_aperti > 0 or _nascondi_whatsapp or _blocco_nascondi:
-        return True
-    if os.name == "nt":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        kernel32.OpenMutexW.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_wchar_p]
-        kernel32.OpenMutexW.restype = ctypes.c_void_p
-        kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-        kernel32.WaitForSingleObject.restype = ctypes.c_uint
-        kernel32.ReleaseMutex.argtypes = [ctypes.c_void_p]
-        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
-        handle = kernel32.OpenMutexW(0x00100000, False, "Local\\InvioWhatsApp105")
-        if not handle:
-            return False
-        attesa = kernel32.WaitForSingleObject(handle, 0)
-        if attesa in (0, 128):
-            kernel32.ReleaseMutex(handle)
-            kernel32.CloseHandle(handle)
-            return False
-        kernel32.CloseHandle(handle)
-        return True
-    if sys.platform != "darwin":
-        return False
-    import fcntl
-
-    percorso = _percorso_blocco_invio()
-    if not os.path.isfile(percorso):
-        return False
-    try:
-        with open(percorso, "a+") as handle:
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return True
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    except OSError:
-        return False
-    return False
-
 
 def apri_lotto_whatsapp():
     """Più messaggi di fila: WhatsApp resta aperto fino all'ultimo."""
@@ -847,8 +805,7 @@ def chiudi_lotto_whatsapp():
             try:
                 if _lotto_whatsapp == 0:
                     _whatsapp_davanti_mac = False
-                    if sys.platform != "darwin" or _casella_svuotata:
-                        _termina_sessione_whatsapp_desktop()
+                    _termina_sessione_whatsapp_desktop()
             finally:
                 _libera_invio_whatsapp()
     finally:
@@ -878,109 +835,9 @@ def invia_promemoria_whatsapp(telefono, testo, progresso=None):
         return False
 
 
-def _padre_visibile(widget):
-    """La finestra su cui mostrare un avviso, anche se il modulo è già chiuso."""
-    if widget is not None and widget.isVisible():
-        return widget
-    from interfaccia.widgets_utili import finestra_principale
-
-    finestra = finestra_principale(widget)
-    if finestra is not None and finestra.isVisible():
-        return finestra
-    return None
 
 
-def _nascondi_modulo_prima_di_whatsapp(widget):
-    """Chiude il modulo. La barra di caricamento compare dopo, sulla tabella."""
-    if widget is None:
-        return
-    finestra = widget.window()
-    if finestra is None or not finestra.isVisible():
-        return
-    finestra.hide()
-    QApplication.processEvents()
 
-
-def _riapri_modulo_se_serve(widget):
-    """L'invio non è finito: il modulo torna davanti, su Windows e sul Mac."""
-    if widget is None:
-        return
-    finestra = widget.window()
-    if finestra is None:
-        return
-    finestra.show()
-    finestra.raise_()
-    finestra.activateWindow()
-
-
-def chiedi_riprova(parent, motivo=""):
-    """Mostra subito Riprova. True se l'utente vuole ritentare l'invio."""
-    if parent is not None and not parent.isVisible():
-        parent = _padre_visibile(parent)
-    from core import style as _stile_avviso
-
-    box = _stile_avviso.nuovo_messaggio(parent)
-    box.setWindowTitle("Errore")
-    box.setIcon(QMessageBox.Critical)
-    if motivo == "permesso":
-        messaggio = (
-            "Messaggio non completato!\n"
-            "In Privacy e sicurezza apri Accessibilità e attiva Python:\n"
-            "è il programma 10.5 Mario Ammirati.\n"
-            "Poi premi Riprova."
-        )
-    elif motivo == "browser":
-        messaggio = (
-            "Messaggio non completato!\n"
-            "Installa WhatsApp oppure Safari, Edge o Chrome e premi Riprova."
-        )
-    else:
-        messaggio = "Messaggio non completato!\nRiprova"
-    box.setText(messaggio)
-    btn_riprova = box.addButton("Riprova", QMessageBox.AcceptRole)
-    box.addButton("Chiudi", QMessageBox.RejectRole)
-    box.setDefaultButton(btn_riprova)
-    box.setWindowModality(Qt.ApplicationModal)
-    box.exec()
-    return box.clickedButton() is btn_riprova
-
-
-def invia_finche_riprova(parent, telefono, testo, barra, indice=0, totale=1):
-    """Tenta l'invio. La barra avanza per il tempo reale di questo messaggio."""
-    from interfaccia.barra_caricamento import BarraCaricamento
-
-    totale = max(1, int(totale))
-    indice = max(0, min(int(indice), totale - 1))
-
-    def progresso(frazione):
-        if barra is None or getattr(barra, "_bloccata", False):
-            return
-        frazione = max(0.0, min(1.0, float(frazione)))
-        barra.imposta((indice + frazione) / totale)
-
-    progresso.barra = barra
-    if barra is not None and hasattr(barra, "prepara_messaggio"):
-        barra.prepara_messaggio(indice, totale)
-
-    while True:
-        progresso(0.0)
-        if invia_promemoria_whatsapp(telefono, testo, progresso):
-            progresso(1.0)
-            return True, barra
-        if barra is not None:
-            barra.blocca()
-            barra.close()
-        QApplication.processEvents()
-        if not chiedi_riprova(parent, _ultimo_motivo_invio):
-            return False, barra
-        barra = BarraCaricamento(
-            _padre_visibile(parent) or parent,
-            "Invio In Corso",
-            "Invio del messaggio su WhatsApp.",
-            manuale=True,
-        )
-        barra.show()
-        QApplication.processEvents()
 
 
 def _pausa(secondi, progresso=None, da=None, a=None, interrompi=None):
@@ -1049,28 +906,6 @@ def _fase_invio(nome):
         barra.inizia_fase(nome)
 
 
-def _mentre_scorre(funzione):
-    """Fa il lavoro e, nello stesso tempo, la barra non si ferma."""
-    import threading
-
-    esito = {}
-
-    def lavoro():
-        try:
-            esito["valore"] = funzione()
-        except Exception as errore:
-            esito["errore"] = errore
-
-    filo = threading.Thread(target=lavoro, daemon=True)
-    filo.start()
-    limite = time.time() + 8
-    while filo.is_alive() and time.time() < limite:
-        _attesa_invio(0.05)
-    filo.join(0.3)
-    if "errore" in esito:
-        raise esito["errore"]
-    return esito.get("valore")
-
 
 def _attendi_processo(processo, timeout):
     """Aspetta un programma esterno e, intanto, fa scorrere la barra col tempo vero."""
@@ -1095,21 +930,6 @@ def _inizia_app_dietro():
         _whatsapp_davanti_mac = True
     _metti_app_dietro()
 
-
-def _mostra_barre_mac():
-    """WhatsApp si è chiuso: la barra torna, così si vede l'attesa che resta."""
-    if sys.platform != "darwin":
-        return
-    from interfaccia.barra_caricamento import BarraCaricamento
-
-    trovata = False
-    for finestra in QApplication.topLevelWidgets():
-        if isinstance(finestra, BarraCaricamento) and finestra.result() == 0:
-            finestra.show()
-            finestra.raise_()
-            trovata = True
-    if trovata:
-        QApplication.processEvents()
 
 
 def _blocco_mostra_whatsapp_mac():
@@ -1179,35 +999,6 @@ def _tieni_whatsapp_davanti_mac(forza=False):
     _attiva_whatsapp_mac()
 
 
-def _porta_app_davanti_mac():
-    """A invio finito si torna sul programma, senza aspettare WhatsApp."""
-    if sys.platform != "darwin":
-        return
-    import subprocess
-
-    try:
-        subprocess.Popen(
-            [
-                "osascript",
-                "-e",
-                'tell application "System Events" to set frontmost of the first process whose unix id is {pid} to true'.format(
-                    pid=os.getpid()
-                ),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except OSError:
-        pass
-    for finestra in QApplication.topLevelWidgets():
-        if not finestra.isVisible():
-            continue
-        if finestra.__class__.__name__ == "BarraCaricamento":
-            continue
-        finestra.raise_()
-        finestra.activateWindow()
-    _mostra_barre_mac()
-
 
 def _metti_app_dietro():
     """Il programma resta aperto, nella stessa posizione. Davanti ci va solo WhatsApp."""
@@ -1215,85 +1006,17 @@ def _metti_app_dietro():
 
 
 def _ripristina_finestre():
-    """L'invio è finito: il programma è rimasto dov'era.
-
-    Sul Mac WhatsApp si chiude solo se il testo è uscito dalla casella.
-    Se l'invio non è confermato, la chat resta aperta e compare Riprova.
-    """
+    """L'invio è finito: il programma è rimasto dov'era. WhatsApp si chiude, come su Windows."""
     global _app_dietro, _flag_originali, _whatsapp_sopra, _whatsapp_davanti_mac
     if _lotto_whatsapp == 0:
         _whatsapp_davanti_mac = False
-        if sys.platform != "darwin" or _casella_svuotata:
-            _termina_sessione_whatsapp_desktop()
+        _termina_sessione_whatsapp_desktop()
     _app_dietro = False
     _flag_originali = []
     _whatsapp_sopra = None
 
 
-def _finestre_windows_in_fondo():
-    import ctypes
-    from ctypes import wintypes
 
-    user32 = _user32()
-    if not getattr(_user32, "fondo_pronto", False):
-        user32.SetWindowPos.argtypes = [
-            wintypes.HWND, wintypes.HWND,
-            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint,
-        ]
-        user32.SetWindowPos.restype = wintypes.BOOL
-        _user32.fondo_pronto = True
-    kernel32 = ctypes.windll.kernel32
-    pid_nostro = kernel32.GetCurrentProcessId()
-    nostre = []
-
-    def callback(hwnd, _lparam):
-        if not user32.IsWindowVisible(hwnd):
-            return True
-        pid = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value == pid_nostro:
-            nostre.append(hwnd)
-        return True
-
-    user32.EnumWindows(_user32.tipo_enum(callback), 0)
-    for hwnd in nostre:
-        user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-
-
-def _nostre_finestre_windows():
-    """Handle delle finestre visibili di questo programma."""
-    from ctypes import wintypes
-    import ctypes
-
-    user32 = _user32()
-    kernel32 = ctypes.windll.kernel32
-    pid_nostro = kernel32.GetCurrentProcessId()
-    nostre = []
-
-    def callback(hwnd, _lparam):
-        if not user32.IsWindowVisible(hwnd):
-            return True
-        pid = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value == pid_nostro:
-            nostre.append(hwnd)
-        return True
-
-    user32.EnumWindows(_user32.tipo_enum(callback), 0)
-    return nostre
-
-
-def _porta_finestre_windows_davanti():
-    """Riporta il programma davanti dopo che WhatsApp ha finito."""
-    user32 = _user32()
-    if not getattr(_user32, "fondo_pronto", False):
-        return
-    nostre = _nostre_finestre_windows()
-    if not nostre:
-        return
-    for hwnd in nostre:
-        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002)
-    user32.SetForegroundWindow(nostre[-1])
 
 
 def _numero_whatsapp(telefono):
@@ -1613,47 +1336,6 @@ def _testo_numero_non_valido(titolo):
     return any(frase in (titolo or "") for frase in frasi)
 
 
-def _leggi_schermata_whatsapp_mac():
-    """Testo della finestra di WhatsApp, per capire se c'è l'accesso o la chat."""
-    return _osascript(
-        """
-tell application "System Events"
-    if not (exists process "WhatsApp") then return ""
-    tell process "WhatsApp"
-        if (count of windows) is 0 then return ""
-        set f to window 1
-        set nomi to ""
-        try
-            set nomi to name of f as text
-        end try
-        set i to 0
-        repeat with t in static texts of f
-            set i to i + 1
-            if i > 15 then exit repeat
-            try
-                set nomi to nomi & linefeed & (value of t as text)
-            end try
-        end repeat
-        repeat with s in sheets of f
-            try
-                set nomi to nomi & linefeed & (name of s as text)
-            end try
-            set j to 0
-            repeat with t in static texts of s
-                set j to j + 1
-                if j > 8 then exit repeat
-                try
-                    set nomi to nomi & linefeed & (value of t as text)
-                end try
-            end repeat
-        end repeat
-        return nomi
-    end tell
-end tell
-""",
-        timeout=4,
-    ) or ""
-
 
 def _testo_e_accesso(testo):
     """Vero se il testo è la pagina per entrare in WhatsApp."""
@@ -1676,12 +1358,6 @@ def _testo_e_accesso(testo):
     )
     return any(frase in testo for frase in frasi)
 
-
-def _e_schermata_accesso_mac(testo=None):
-    """Vero se WhatsApp è aperto sulla pagina per accedere."""
-    if testo is None:
-        testo = _leggi_schermata_whatsapp_mac()
-    return _testo_e_accesso(testo)
 
 
 def _nuova_automazione():
@@ -1797,89 +1473,7 @@ def _leggi_schermata_whatsapp_windows():
     return (_sul_filo_automazione(calcolo) or "").strip()
 
 
-def _leggi_whatsapp_una_volta():
-    """Una sola lettura: la casella in basso e i testi per l'accesso."""
-    def calcolo(auto, uia):
-        campi = auto.CreateOrCondition(
-            auto.CreatePropertyCondition(uia.UIA_ControlTypePropertyId, uia.UIA_EditControlTypeId),
-            auto.CreatePropertyCondition(uia.UIA_ControlTypePropertyId, uia.UIA_DocumentControlTypeId),
-        )
-        cond = auto.CreateOrCondition(
-            campi,
-            auto.CreatePropertyCondition(uia.UIA_ControlTypePropertyId, uia.UIA_TextControlTypeId),
-        )
-        ha_campo = False
-        valore = ""
-        fondo = -1
-        parti = []
-        for hwnd in _finestre_ui_whatsapp():
-            titolo = _titolo_finestra(hwnd)
-            if titolo:
-                parti.append(titolo)
-            try:
-                win = auto.ElementFromHandle(int(hwnd))
-                lista = win.FindAll(uia.TreeScope_Descendants, cond)
-            except Exception:
-                continue
-            _, alto, _, basso = _area_finestra_automazione(hwnd, win)
-            limite = alto + (basso - alto) * 0.55
-            testi = 0
-            for indice in range(int(lista.Length)):
-                el = lista.GetElement(indice)
-                try:
-                    tipo = int(el.CurrentControlType)
-                except Exception:
-                    continue
-                if tipo == int(uia.UIA_TextControlTypeId):
-                    testi += 1
-                    if testi > 40:
-                        continue
-                    try:
-                        nome = el.CurrentName
-                    except Exception:
-                        nome = ""
-                    if nome:
-                        parti.append(str(nome))
-                    continue
-                sinistra, alto_el, destra, fondo_el = _area_elemento(el)
-                larghezza = destra - sinistra
-                altezza = fondo_el - alto_el
-                if larghezza < 160 or altezza < 18 or altezza > 520:
-                    continue
-                if fondo_el < limite or fondo_el < fondo:
-                    continue
-                testo = _valore_elemento(el, uia)
-                if testo is None:
-                    continue
-                ha_campo = True
-                fondo = fondo_el
-                valore = testo
-        if not ha_campo:
-            bozza = ""
-        elif "10.5" in valore:
-            bozza = "BOZZA:" + valore
-        else:
-            bozza = "VUOTA"
-        return bozza, "\n".join(parti)
 
-    risultato = _sul_filo_automazione(calcolo)
-    if not risultato:
-        return "", ""
-    return risultato
-
-
-def _chat_gia_aperta():
-    """Vero se la casella del messaggio c'è: allora si è già dentro."""
-    testo = (_testo_bozza() or "").strip()
-    return testo.startswith("BOZZA:") or testo == "VUOTA"
-
-
-def _serve_finestra_accesso():
-    if sys.platform == "darwin":
-        return _e_schermata_accesso_mac()
-    if os.name == "nt":
-        return _testo_e_accesso(_leggi_schermata_whatsapp_windows())
-    return False
 
 
 def _leggi_whatsapp_una_volta_mac():
@@ -1959,26 +1553,6 @@ def _accesso_desktop_whatsapp_pronto():
     return False
 
 
-def _attendi_fine_accesso_mac(secondi, progresso=None, da=None, a=None):
-    """WhatsApp è sulla pagina di accesso: si aspetta, senza dire che l'invio è fallito."""
-    inizio = time.time()
-    while time.time() - inizio < secondi:
-        if not _whatsapp_in_esecuzione_mac():
-            return False
-        schermo = _leggi_schermata_whatsapp_mac()
-        if _testo_numero_non_valido((schermo or "").lower()):
-            return False
-        if schermo.strip() and not _e_schermata_accesso_mac(schermo):
-            _pausa(0.35)
-            if not _e_schermata_accesso_mac():
-                return True
-        if progresso is not None and da is not None and a is not None and secondi > 0:
-            fatto = min(1.0, (time.time() - inizio) / secondi)
-            progresso(da + (a - da) * fatto)
-        if not _pausa(0.5):
-            return False
-    return not _e_schermata_accesso_mac()
-
 
 def _apri_whatsapp_mac(numero, testo):
     """Apre la chat con il testo già scritto. Su Mac lo fa Launch Services."""
@@ -2000,57 +1574,6 @@ def _apri_whatsapp_mac(numero, testo):
         return False
 
 
-def _apri_whatsapp_nei_browser(numero, testo):
-    """Senza l'app WhatsApp, apre la chat in Safari, Edge e Chrome."""
-    from urllib.parse import quote
-    import subprocess
-
-    url = "https://web.whatsapp.com/send?phone={numero}&text={testo}".format(
-        numero=numero,
-        testo=quote(testo, safe=""),
-    )
-    aperti = 0
-    if sys.platform == "darwin":
-        browser = (
-            ("Safari", "/Applications/Safari.app"),
-            ("Microsoft Edge", "/Applications/Microsoft Edge.app"),
-            ("Microsoft Edge", os.path.expanduser("~/Applications/Microsoft Edge.app")),
-            ("Google Chrome", "/Applications/Google Chrome.app"),
-            ("Google Chrome", os.path.expanduser("~/Applications/Google Chrome.app")),
-        )
-        gia_aperti = set()
-        for nome, percorso in browser:
-            if nome in gia_aperti or not os.path.isdir(percorso):
-                continue
-            gia_aperti.add(nome)
-            try:
-                if subprocess.run(["open", "-a", nome, url], timeout=15).returncode == 0:
-                    aperti += 1
-            except (OSError, subprocess.TimeoutExpired):
-                continue
-        return aperti > 0
-
-    programmi = (
-        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
-    )
-    gia_aperti = set()
-    for exe in programmi:
-        nome = os.path.basename(exe).lower()
-        if nome in gia_aperti or not os.path.isfile(exe):
-            continue
-        gia_aperti.add(nome)
-        try:
-            subprocess.Popen([exe, url])
-            aperti += 1
-        except OSError:
-            continue
-    return aperti > 0
-
 
 def _whatsapp_in_esecuzione_mac():
     import subprocess
@@ -2060,14 +1583,6 @@ def _whatsapp_in_esecuzione_mac():
     except (OSError, subprocess.TimeoutExpired):
         return False
 
-
-def _leggi_dopo_copia_mac():
-    """Come la copia di Windows: dopo Comando+C si aspetta che gli appunti cambino."""
-    if not _copia_casella_mac(rapido=True):
-        return None
-    if not _pausa(0.3):
-        return None
-    return _leggi_appunti_mac() or ""
 
 
 def _osascript_js(script, timeout=8):
@@ -2318,19 +1833,46 @@ return "ok"
     return _verde_mac() is False
 
 
-def _apri_chat_con_testo_mac(numero, testo):
-    """Il link è già aperto. Aspetta il testo in casella, senza aprire la chat una seconda volta."""
-    global _bozza_gia_scritta
-    _attiva_whatsapp_mac()
-    _fase_invio("scrittura")
-    fine = time.time() + 5.0
-    while time.time() < fine:
-        letto = _leggi_casella_mac()
-        if letto and _stessa_bozza(letto, testo):
-            _bozza_gia_scritta = (numero, testo)
-            return True
-        _attesa_invio(0.35)
-    return False
+def _copia_casella_mac():
+    """Come la copia di Windows: clic nella casella, seleziona, copia."""
+    if not _attiva_whatsapp_mac():
+        return None
+    originale = _appunti_letti()
+    _appunti_scrivi(_SENTINELLA_APPUNTI)
+    try:
+        if not _clicca_nel_testo_mac():
+            return None
+        if not _premi_tasto_reale_mac(0, comando=True):
+            return None
+        if not _premi_tasto_reale_mac(8, comando=True):
+            return None
+        copia = _SENTINELLA_APPUNTI
+        for _ in range(3):
+            copia = _appunti_letti() or ""
+            if copia != _SENTINELLA_APPUNTI:
+                break
+            time.sleep(0.02)
+        if copia == _SENTINELLA_APPUNTI:
+            return None
+        return copia
+    finally:
+        _appunti_scrivi(originale or "")
+
+
+def _incolla_bozza_mac(testo):
+    """Come l'incolla di Windows: seleziona la casella e ci mette questo messaggio."""
+    originale = _appunti_letti()
+    try:
+        _appunti_scrivi(testo)
+        if _appunti_letti() != testo or not _clicca_nel_testo_mac():
+            return False
+        if not _premi_tasto_reale_mac(0, comando=True):
+            return False
+        if not _premi_tasto_reale_mac(9, comando=True):
+            return False
+        return _aspetta_testo_in_casella(None, 0.6, testo)
+    finally:
+        _appunti_scrivi(originale or "")
 
 
 def _clicca_nel_testo_mac():
@@ -2338,7 +1880,6 @@ def _clicca_nel_testo_mac():
     uscita = _osascript(
         """
 tell application "WhatsApp" to activate
-delay 0.2
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
@@ -2352,8 +1893,7 @@ __MOSTRA__
         if px < -3000 or py < -3000 then return "no"
         set frontmost to true
     end tell
-    delay 0.1
-    click at {px + (w * 0.68), py + h - 36}
+    click at {px + (w * 0.62), py + (h * 0.93)}
 end tell
 return "ok"
 """.replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
@@ -2364,41 +1904,6 @@ return "ok"
         _ultimo_motivo_invio = "permesso"
     return uscita == "ok"
 
-
-def _leggi_casella_mac():
-    """Copia la casella, come fa Windows. None se la copia non è partita."""
-    originale = _leggi_appunti_mac()
-    try:
-        if not _clicca_nel_testo_mac():
-            return None
-        _appunti_scrivi(_SENTINELLA_APPUNTI)
-        letto = _leggi_dopo_copia_mac()
-    finally:
-        _ripristina_appunti_mac(originale or "")
-    if letto is None or letto == _SENTINELLA_APPUNTI:
-        return None
-    return letto
-
-
-def _messaggio_uscito_mac(testo, secondi):
-    """Vero solo se la casella è vuota, come il controllo di Windows. Il testo ancora lì non conta."""
-    global _casella_svuotata
-    limite = time.time() + max(1.6, secondi)
-    while time.time() < limite:
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-            return False
-        letto = _leggi_casella_mac()
-        if letto == "":
-            _casella_svuotata = True
-            return True
-        if letto and _stessa_bozza(letto, testo):
-            _attesa_invio(0.25)
-            continue
-        if time.time() >= limite:
-            break
-        _attesa_invio(0.25)
-    return False
 
 
 def _clicca_casella_mac():
@@ -2419,7 +1924,7 @@ __MOSTRA__
         if px < -3000 or py < -3000 then return "no"
     end tell
     tell process "WhatsApp" to set frontmost to true
-    click at {px + (w * 0.58), py + (h * 0.93)}
+    click at {px + (w * 0.62), py + (h * 0.93)}
 end tell
 return "ok"
 """.replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
@@ -2431,35 +1936,7 @@ return "ok"
     return uscita == "ok"
 
 
-def _leggi_appunti_mac():
-    return _appunti_letti()
 
-
-def _ripristina_appunti_mac(testo):
-    _appunti_scrivi(testo)
-
-
-def _copia_casella_mac(rapido=False):
-    """Copia il testo della casella, con WhatsApp visibile e davanti."""
-    del rapido
-    script = """
-tell application "WhatsApp" to activate
-tell application "System Events"
-    if not (exists process "WhatsApp") then return "no"
-    tell process "WhatsApp"
-__MOSTRA__
-        keystroke "a" using command down
-        delay 0.05
-        keystroke "c" using command down
-    end tell
-end tell
-return "ok"
-""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac())
-    uscita = _osascript(script, timeout=4)
-    if uscita is None and _mac_manca_permesso_controllo():
-        global _ultimo_motivo_invio
-        _ultimo_motivo_invio = "permesso"
-    return uscita == "ok"
 
 
 def _script_casella_mac(premi):
@@ -2583,11 +2060,11 @@ return ""
     )
 
 
-def _premi_tasto_reale_mac(codice, comando=False):
-    """Premi e rilascia un tasto con gli eventi veri di macOS, come fa Windows.
+def _premi_tasto_reale_mac(codice, comando=False, fase=None):
+    """Lo stesso Invio di Windows, con gli eventi veri di macOS.
 
-    Il codice 36 è Invio. Con comando=True è Comando+Invio, l'equivalente
-    del Ctrl+Invio che su Windows manda anche se Invio va a capo.
+    Il codice 36 è Invio. fase \"giu\" è solo la pressione, \"su\" solo il
+    rilascio: insieme, WhatsApp manda due volte lo stesso testo.
     """
     try:
         grafica = ctypes.CDLL(
@@ -2611,7 +2088,13 @@ def _premi_tasto_reale_mac(codice, comando=False):
     fonte = grafica.CGEventSourceCreate(1)
     # kCGEventFlagMaskCommand
     bandiere = 0x00100000 if comando else 0
-    for giu in (True, False):
+    if fase == "giu":
+        momenti = (True,)
+    elif fase == "su":
+        momenti = (False,)
+    else:
+        momenti = (True, False)
+    for giu in momenti:
         evento = grafica.CGEventCreateKeyboardEvent(fonte, int(codice), giu)
         if not evento:
             if fonte:
@@ -2621,7 +2104,8 @@ def _premi_tasto_reale_mac(codice, comando=False):
             grafica.CGEventSetFlags(evento, bandiere)
         grafica.CGEventPost(0, evento)
         grafica.CFRelease(evento)
-        time.sleep(0.05)
+        if fase is None:
+            time.sleep(0.05)
     if fonte:
         grafica.CFRelease(fonte)
     return True
@@ -2848,63 +2332,6 @@ def _premi_tasto_windows(vk):
     QApplication.processEvents()
 
 
-def _scrivi_unicode(carattere):
-    """Scrive un carattere nella finestra davanti, senza passare dagli appunti."""
-    import ctypes
-    from ctypes import wintypes
-
-    if not carattere or os.name != "nt":
-        return False
-    user32 = _user32()
-    if not getattr(_user32, "input_pronto", False):
-        user32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
-        user32.SendInput.restype = wintypes.UINT
-        _user32.input_pronto = True
-    extra = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
-
-    class KEYBDINPUT(ctypes.Structure):
-        _fields_ = [
-            ("wVk", wintypes.WORD),
-            ("wScan", wintypes.WORD),
-            ("dwFlags", wintypes.DWORD),
-            ("time", wintypes.DWORD),
-            ("dwExtraInfo", extra),
-        ]
-
-    class MOUSEINPUT(ctypes.Structure):
-        _fields_ = [
-            ("dx", wintypes.LONG),
-            ("dy", wintypes.LONG),
-            ("mouseData", wintypes.DWORD),
-            ("dwFlags", wintypes.DWORD),
-            ("time", wintypes.DWORD),
-            ("dwExtraInfo", extra),
-        ]
-
-    class HARDWAREINPUT(ctypes.Structure):
-        _fields_ = [
-            ("uMsg", wintypes.DWORD),
-            ("wParamL", wintypes.WORD),
-            ("wParamH", wintypes.WORD),
-        ]
-
-    class INPUTUNION(ctypes.Union):
-        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
-
-    class INPUT(ctypes.Structure):
-        _fields_ = [("type", wintypes.DWORD), ("u", INPUTUNION)]
-
-    codice = ord(carattere[0])
-    blocchi = (INPUT * 2)()
-    for indice, premuto in enumerate((True, False)):
-        blocchi[indice].type = 1
-        blocchi[indice].u.ki.wVk = 0
-        blocchi[indice].u.ki.wScan = codice
-        blocchi[indice].u.ki.dwFlags = 0x0004 if premuto else 0x0004 | 0x0002
-        blocchi[indice].u.ki.time = 0
-        blocchi[indice].u.ki.dwExtraInfo = 0
-    return user32.SendInput(2, ctypes.byref(blocchi), ctypes.sizeof(INPUT)) == 2
-
 
 def _rettangolo_finestra(hwnd):
     import ctypes
@@ -2972,115 +2399,7 @@ def _metti_whatsapp_cliccabile(hwnd):
     _porta_fuoco_whatsapp(hwnd)
 
 
-def _attendi_casella_windows(hwnd, testo, secondi):
-    """Vero solo se in basso c'è proprio questo messaggio, non quello rimasto prima.
 
-    La copia parte da un testo di controllo: se gli appunti non cambiano, la casella
-    non si legge e non si dà il messaggio per pronto.
-    """
-    global _y_casella_whatsapp
-
-    _metti_whatsapp_cliccabile(hwnd)
-    if _y_casella_whatsapp is not None:
-        _clicca_casella_windows(hwnd)
-        if _stessa_bozza(_leggi_casella_vera() or "", testo):
-            return True
-    rettangolo = _rettangolo_finestra(hwnd)
-    if rettangolo is None:
-        return False
-    larghezza = rettangolo.right - rettangolo.left
-    altezza = rettangolo.bottom - rettangolo.top
-    centro_x = rettangolo.left + larghezza / 2
-    base = max(44.0, min(96.0, altezza * 0.085))
-    distanze = [
-        base, base - 8, base + 8, base - 16, base + 16,
-        base - 24, base + 24, base - 34, base + 34,
-    ]
-    scadenza = time.time() + secondi
-    posizione = None
-    try:
-        while time.time() < scadenza:
-            for distanza in distanze:
-                y = rettangolo.bottom - distanza
-                if y <= rettangolo.top + 40:
-                    continue
-                posizione = _clicca_punto(centro_x, y)
-                if _stessa_bozza(_leggi_casella_vera() or "", testo):
-                    _y_casella_whatsapp = y
-                    return True
-                if time.time() >= scadenza:
-                    break
-            if not _pausa(0.35):
-                return False
-    finally:
-        if posizione is not None:
-            try:
-                _user32().SetCursorPos(posizione[0], posizione[1])
-            except Exception:
-                pass
-    return False
-
-
-def _sonda_casella(hwnd, testo):
-    """True se il messaggio è uscito, False se è ancora in casella, None se non si legge.
-
-    Si scrive un segno in fondo. Se si rilegge solo quello, la casella era vuota.
-    Se la copia non parte, non si conta come inviato: è il caso in cui il testo
-    resta fermo e parte solo all'appuntamento successivo.
-    """
-    if not hwnd:
-        return None
-    _metti_whatsapp_cliccabile(hwnd)
-    if not _whatsapp_ha_il_fuoco(hwnd):
-        return None
-    _clicca_casella_windows(hwnd)
-    if not _whatsapp_ha_il_fuoco(hwnd):
-        return None
-    _premi_tasto_windows(0x23)
-    if not _scrivi_unicode("§"):
-        return None
-    if not _pausa(0.12):
-        return None
-    letto = _leggi_casella_vera() or ""
-    pulito = _normalizza_testo(letto)
-    if not pulito.endswith("§"):
-        return None
-    quante = len(pulito) - len(pulito.rstrip("§"))
-    _premi_tasto_windows(0x27)
-    for _ in range(quante):
-        _premi_tasto_windows(0x08)
-    resto = pulito.rstrip("§").strip()
-    if not resto:
-        return True
-    if _stessa_bozza(resto, testo) or _normalizza_testo(testo) in pulito:
-        return False
-    return None
-
-
-def _attendi_invio_windows(testo, secondi, progresso=None, da=None, a=None):
-    """Vero se gli appunti non sono più il messaggio: WhatsApp lo ha preso."""
-    if not _pausa(0.45, progresso, da, da):
-        return False
-    inizio = time.time()
-    while time.time() - inizio < secondi:
-        if progresso is not None and da is not None and a is not None and secondi > 0:
-            fatto = min(0.9, (time.time() - inizio) / secondi)
-            progresso(da + (a - da) * fatto)
-        _copia_casella_windows()
-        if not _pausa(0.15):
-            return False
-        copia = _appunti_windows() or ""
-        if copia == _SENTINELLA_APPUNTI:
-            if not _pausa(0.2):
-                return False
-            continue
-        if copia and not _stessa_bozza(copia, testo):
-            if progresso is not None and a is not None:
-                progresso(a)
-            return True
-        if not _pausa(0.25):
-            return False
-    return False
 
 
 def _clicca_casella_windows(hwnd):
@@ -3105,11 +2424,6 @@ def _clicca_casella_windows(hwnd):
             pass
 
 
-def _clicca_pulsante_invia_windows(hwnd):
-    """Preme il pulsante che si chiama Invia, senza cliccare l'icona degli emoji."""
-    del hwnd
-    return bool(_clicca_invia_windows())
-
 
 def _leggi_casella_vera():
     """Legge la casella. None se la copia non è partita e sono rimasti gli appunti di controllo."""
@@ -3121,23 +2435,6 @@ def _leggi_casella_vera():
         return None
     return letto
 
-
-def _prepara_casella_verificata(hwnd, testo):
-    """Il promemoria scrive il testo e controlla che sia proprio nella casella di WhatsApp."""
-    from ctypes import wintypes
-
-    user32 = _user32()
-    user32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-    _porta_fuoco_whatsapp(hwnd)
-    _clicca_casella_windows(hwnd)
-    if _stessa_bozza(_leggi_casella_vera() or "", testo):
-        return True
-    _appunti_scrivi(testo)
-    _premi_con_ctrl_windows(0x41)
-    _premi_con_ctrl_windows(0x56)
-    if not _pausa(0.35):
-        return False
-    return _stessa_bozza(_leggi_casella_vera() or "", testo)
 
 
 def _casella_svuotata(hwnd, testo):
@@ -3153,55 +2450,7 @@ def _casella_svuotata(hwnd, testo):
     return False
 
 
-def _invia_dagli_appunti_windows(hwnd, testo, progresso=None):
-    """Invia da solo il testo già scritto. L'utente non preme Invio.
 
-    Ctrl+Invio parte anche se «Invio per inviare» è spento.
-    Invio e il pulsante Invia si usano solo se il testo è ancora nella casella.
-    La barra sale insieme ai tentativi di WhatsApp.
-    """
-    originale = _appunti_windows()
-    try:
-        _rilascia_modificatori_windows()
-        _porta_fuoco_whatsapp(hwnd)
-        if _sta_registrando(hwnd):
-            _annulla_registrazione(hwnd)
-        _premi_con_ctrl_windows(0x0D)
-        if not _pausa(0.45, progresso, 0.74, 0.9):
-            return False
-        letto = _leggi_casella_vera()
-        if letto is not None and _stessa_bozza(letto, testo):
-            _premi_tasto_windows(0x0D)
-            if not _pausa(0.3, progresso, 0.9, 0.96):
-                return False
-        return True
-    finally:
-        _rilascia_tasti_windows(0x11, 0x0D, 0x27)
-        _appunti_windows(originale)
-
-
-def _attendi_bozza(secondi):
-    """Vero solo quando il messaggio è nella casella in basso di WhatsApp."""
-    inizio = time.time()
-    while time.time() - inizio < secondi:
-        testo = _testo_bozza()
-        if testo.startswith("BOZZA:") and "10.5" in testo:
-            return True
-        if not _pausa(0.35):
-            return False
-    return False
-
-
-def _bozza_andata(secondi):
-    """Vero solo se la casella in basso si legge e il messaggio non è più lì."""
-    inizio = time.time()
-    while time.time() - inizio < secondi:
-        testo = (_testo_bozza() or "").strip()
-        if testo == "VUOTA":
-            return True
-        if not _pausa(0.35):
-            return False
-    return False
 
 
 def _chiudi_whatsapp_mac():
@@ -3211,18 +2460,6 @@ def _chiudi_whatsapp_mac():
         timeout=5,
     )
 
-
-def _browser_web_mac_disponibile():
-    return any(
-        os.path.isdir(percorso)
-        for percorso in (
-            "/Applications/Safari.app",
-            "/Applications/Google Chrome.app",
-            os.path.expanduser("~/Applications/Google Chrome.app"),
-            "/Applications/Microsoft Edge.app",
-            os.path.expanduser("~/Applications/Microsoft Edge.app"),
-        )
-    )
 
 
 def _contesto_whatsapp_mac(gestore, visibile=False):
@@ -3446,17 +2683,6 @@ def _finestre_pagina_whatsapp():
     return trovate
 
 
-def _attendi_pagina_whatsapp(secondi=2.0):
-    """Aspetta la chat. Prima di lei WhatsApp mostra solo la cornice bianca."""
-    fine = time.time() + secondi
-    while True:
-        pagine = _finestre_pagina_whatsapp()
-        if pagine:
-            return pagine[0]
-        if time.time() >= fine:
-            return None
-        time.sleep(0.05)
-
 
 def _nascondi_finestra_whatsapp(hwnd, *, mantello=True):
     """Non rende più trasparente WhatsApp: quel vetro lascia la pagina bianca."""
@@ -3593,46 +2819,6 @@ def _rivela_whatsapp_nascosto():
         _sposta_whatsapp_fuori_schermo(hwnd, fuoco=False)
 
 
-def _attiva_finestra(hwnd):
-    """Porta una finestra davanti anche se l'invio gira in un filo secondario."""
-    import ctypes
-    from ctypes import wintypes
-
-    if not hwnd or os.name != "nt":
-        return False
-    user32 = _user32()
-    if not user32.IsWindowVisible(hwnd):
-        user32.ShowWindow(hwnd, 9)
-    kernel32 = ctypes.windll.kernel32
-    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
-    processo = wintypes.DWORD()
-    thread_loro = user32.GetWindowThreadProcessId(hwnd, ctypes.byref(processo))
-    thread_nostro = kernel32.GetCurrentThreadId()
-    davanti = user32.GetForegroundWindow()
-    thread_davanti = user32.GetWindowThreadProcessId(davanti, ctypes.byref(processo)) if davanti else 0
-    attaccati = []
-
-    def attacca(origine, destinazione):
-        if origine and destinazione and origine != destinazione:
-            if user32.AttachThreadInput(origine, destinazione, True):
-                attaccati.append((origine, destinazione))
-
-    attacca(thread_nostro, thread_davanti)
-    attacca(thread_nostro, thread_loro)
-    try:
-        user32.AllowSetForegroundWindow(0xFFFFFFFF)
-        user32.SetForegroundWindow(hwnd)
-        user32.SetFocus(hwnd)
-        if user32.GetForegroundWindow() != hwnd:
-            user32.keybd_event(0x12, 0, 0, 0)
-            user32.keybd_event(0x12, 0, 2, 0)
-            user32.SetForegroundWindow(hwnd)
-            user32.SetFocus(hwnd)
-    finally:
-        for origine, destinazione in attaccati:
-            user32.AttachThreadInput(origine, destinazione, False)
-    return user32.GetForegroundWindow() == hwnd
-
 
 def _chiudi_finestre_whatsapp():
     """Chiude la finestra intera a invii finiti. La pagina da sola non si chiude: resterebbe bianca."""
@@ -3678,52 +2864,7 @@ def _termina_sessione_whatsapp_desktop():
         _torna_a_chi_cera_davanti()
 
 
-def _tieni_whatsapp_nascosto():
-    """Lascia WhatsApp fuori dallo schermo, senza attivarlo."""
-    if os.name != "nt":
-        return
-    for hwnd in list(_finestre_con_whatsapp()) + _finestre_pagina_whatsapp():
-        _parcheggi_finestra_whatsapp(hwnd)
 
-
-def _processo_whatsapp_windows(hwnd):
-    """Identifica WhatsApp Desktop dal suo eseguibile."""
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = _user32()
-    kernel32 = ctypes.windll.kernel32
-    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.QueryFullProcessImageNameW.argtypes = [
-        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
-    ]
-    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
-
-    pid = wintypes.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    processo = kernel32.OpenProcess(0x1000, False, pid.value)
-    if not processo:
-        return False
-    try:
-        percorso = ctypes.create_unicode_buffer(32768)
-        lunghezza = wintypes.DWORD(len(percorso))
-        if not kernel32.QueryFullProcessImageNameW(processo, 0, percorso, ctypes.byref(lunghezza)):
-            return False
-        nome = os.path.basename(percorso.value).casefold()
-        return nome in {"whatsapp.exe", "whatsapp.root.exe"}
-    finally:
-        kernel32.CloseHandle(processo)
-
-
-def _porta_whatsapp_sopra(hwnd):
-    """Tiene WhatsApp fuori dallo schermo. Lo mostra solo per l'accesso."""
-    if _mostra_accesso:
-        _mostra_whatsapp_sullo_schermo()
-        return
-    _sposta_whatsapp_fuori_schermo(hwnd, fuoco=False)
 
 
 def _e_finestra_whatsapp(hwnd):
@@ -3768,34 +2909,6 @@ def _riporta_whatsapp_sul_posto():
     _sistema_pagina_davanti()
 
 
-def mostra_whatsapp_se_lo_apre_lui():
-    """Se apri WhatsApp tu, la finestra torna visibile. Durante l'invio resta nascosta."""
-    if _invio_whatsapp_in_corso() or time.time() < _nascosto_fino:
-        return
-    if os.name == "nt":
-        user32 = _user32()
-        hwnd = user32.GetForegroundWindow()
-        if hwnd and _e_finestra_whatsapp(hwnd):
-            _riporta_whatsapp_sul_posto()
-        return
-    if sys.platform == "darwin" and _e_whatsapp_mac(_app_davanti_mac()):
-        _osascript(
-            """
-tell application "System Events"
-    if exists process "WhatsApp" then
-        tell process "WhatsApp"
-            set visible to true
-            if (count of windows) > 0 then
-                set position of window 1 to {80, 60}
-                set size of window 1 to {1100, 800}
-            end if
-        end tell
-    end if
-end tell
-""",
-            timeout=3,
-        )
-
 
 def _ricorda_chi_e_davanti():
     """Ricorda il programma che l'utente sta usando, prima che parta l'invio."""
@@ -3809,20 +2922,6 @@ def _ricorda_chi_e_davanti():
         if nome and not _e_whatsapp_mac(nome):
             _app_da_ripristinare_mac = nome
 
-
-def _restituisci_primo_piano():
-    """Se WhatsApp ha preso il fuoco, lo rende al programma che c'era prima."""
-    if os.name != "nt" or not _finestra_da_ripristinare:
-        return
-    user32 = _user32()
-    attivo = user32.GetForegroundWindow()
-    if not attivo or not _e_finestra_whatsapp(attivo):
-        return
-    if user32.IsWindow(_finestra_da_ripristinare):
-        _blocca_cambio_finestra(False)
-        user32.SetForegroundWindow(_finestra_da_ripristinare)
-        if _nascondi_whatsapp:
-            _blocca_cambio_finestra(True)
 
 
 def _torna_a_chi_cera_davanti():
@@ -3842,34 +2941,6 @@ def _torna_a_chi_cera_davanti():
         _osascript('tell application "{nome}" to activate'.format(nome=nome), timeout=3)
 
 
-def _ciclo_whatsapp_nascosto():
-    if os.name == "nt":
-        _ciclo_nascondi_windows()
-        return
-    while _nascondi_whatsapp:
-        if _mostra_accesso:
-            time.sleep(0.05)
-            continue
-        try:
-            if sys.platform == "darwin":
-                _nascondi_finestre_mac()
-        except Exception:
-            pass
-        time.sleep(0.2)
-
-
-def _ciclo_nascondi_windows():
-    """Tiene WhatsApp fuori dallo schermo per tutto l'invio e appena dopo."""
-    while _nascondi_whatsapp or time.time() < _nascosto_fino:
-        if _mostra_accesso:
-            time.sleep(0.05)
-            continue
-        try:
-            for hwnd in list(_finestre_con_whatsapp()) + _finestre_pagina_whatsapp():
-                _parcheggi_finestra_whatsapp(hwnd)
-        except Exception:
-            pass
-        time.sleep(0.005)
 
 
 def _finestra_fuori_schermo(hwnd):
@@ -3879,55 +2950,8 @@ def _finestra_fuori_schermo(hwnd):
     return not _coord_sullo_schermo(rettangolo.left + 20, rettangolo.top + 20)
 
 
-def _ciclo_riapertura_whatsapp():
-    """Se dopo l'invio apri WhatsApp tu, lo rimette al suo posto."""
-    while True:
-        time.sleep(0.25)
-        if _nascondi_whatsapp:
-            continue
-        try:
-            mostra_whatsapp_se_lo_apre_lui()
-        except Exception:
-            pass
 
 
-def _avvia_sorveglianza_riapertura():
-    global _thread_riapertura
-    if _thread_riapertura is not None and _thread_riapertura.is_alive():
-        return
-    import threading
-
-    _thread_riapertura = threading.Thread(target=_ciclo_riapertura_whatsapp, daemon=True)
-    _thread_riapertura.start()
-
-
-def _avvia_whatsapp_nascosto():
-    """Durante l'invio WhatsApp resta visibile, con la chat davanti alla cornice vuota."""
-    global _nascondi_whatsapp, _nascosto_fino
-    _nascondi_whatsapp = False
-    _nascosto_fino = 0
-    _blocca_cambio_finestra(False)
-    if os.name != "nt":
-        return
-    user32 = _prepara_vetro_finestre()
-    for hwnd in _finestre_con_whatsapp():
-        _mostra_finestra_whatsapp(hwnd)
-        user32.ShowWindow(hwnd, 9 if user32.IsIconic(hwnd) else 5)
-    _sistema_pagina_davanti()
-    cornici = _finestre_con_whatsapp()
-    if cornici:
-        user32.SetForegroundWindow(cornici[0])
-
-
-def _ferma_whatsapp_nascosto():
-    global _nascondi_whatsapp, _nascosto_fino
-    _nascondi_whatsapp = False
-    _nascosto_fino = time.time() + 2.0
-    if _thread_nascondi is None or not _thread_nascondi.is_alive():
-        return
-    fine = time.time() + 0.2
-    while _thread_nascondi.is_alive() and time.time() < fine:
-        _attesa_invio(0.02)
 
 
 def _blocca_cambio_finestra(blocca):
@@ -3944,127 +2968,8 @@ def _blocca_cambio_finestra(blocca):
     user32.LockSetForegroundWindow(1 if blocca else 2)
 
 
-def _chiudi_whatsapp_windows(hwnd):
-    """Chiude la sessione desktop di invio."""
-    del hwnd
-    _termina_sessione_whatsapp_desktop()
 
 
-def _lascia_partire_messaggio(hwnd, prima_volta=False):
-    """Dopo Invio WhatsApp spedisce solo se la finestra è normale, anche se sta dietro.
-
-    Se resta quasi invisibile, il testo esce dalla casella ma il messaggio parte
-    solo quando l'appuntamento successivo riattiva WhatsApp.
-    Al primo invio della sessione (o a WhatsApp appena avviato) serve più tempo.
-    """
-    from ctypes import wintypes
-
-    if not hwnd or os.name != "nt":
-        return
-    user32 = _prepara_spostamento_finestre()
-    # Resta nascosto: mostrarlo fa comparire la finestra prima che l'invio sia finito.
-    _nascondi_finestra_whatsapp(hwnd)
-    for pagina in _finestre_pagina_whatsapp():
-        _nascondi_finestra_whatsapp(pagina)
-    user32.SetWindowPos(hwnd, wintypes.HWND(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-    # Porta avanti le finestre dell'applicazione senza toccare WhatsApp.
-    finestre_nostre = _nostre_finestre_windows()
-    for nostra in finestre_nostre:
-        user32.SetWindowPos(nostra, wintypes.HWND(0), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-    attesa = 6.0 if prima_volta else 3.0
-    _pausa(attesa)
-
-def _incolla_nel_punto(hwnd, x, y, testo):
-    """Mette il messaggio in quel punto della casella, al posto di quello che c'era."""
-    _porta_fuoco_whatsapp(hwnd)
-    _clicca_punto(x, y)
-    _appunti_scrivi(testo)
-    _premi_con_ctrl_windows(0x41)
-    _premi_con_ctrl_windows(0x56)
-    if not _pausa(0.25):
-        return False
-    if _stessa_bozza(_leggi_casella_vera() or "", testo):
-        return True
-    return False
-
-
-def _incolla_messaggio_in_casella(hwnd, numero, testo, progresso, secondi):
-    """Apre la chat e incolla il testo. Invio parte solo dopo, quando il testo c'è."""
-    global _y_casella_whatsapp
-
-    originale = _appunti_windows()
-    inizio = time.time()
-    ultimo_link = 0.0
-    try:
-        while time.time() - inizio < secondi:
-            if progresso is not None and secondi > 0:
-                fatto = min(0.95, (time.time() - inizio) / secondi)
-                progresso(0.5 + 0.12 * fatto)
-            if time.time() - ultimo_link >= 2.2:
-                _rivela_whatsapp_nascosto()
-                _metti_whatsapp_cliccabile(hwnd)
-                if not _apri_url_whatsapp("whatsapp://send", numero, ""):
-                    return False
-                ultimo_link = time.time()
-                if not _pausa(0.7):
-                    return False
-            rettangolo = _rettangolo_finestra(hwnd)
-            if rettangolo is None:
-                if not _pausa(0.3):
-                    return False
-                continue
-            larghezza = rettangolo.right - rettangolo.left
-            altezza = rettangolo.bottom - rettangolo.top
-            x = rettangolo.left + larghezza / 2
-            base = max(44.0, min(96.0, altezza * 0.085))
-            distanze = [base, base - 10, base + 10, base - 22, base + 22, base - 34]
-            ys = []
-            if _y_casella_whatsapp is not None:
-                ys.append(_y_casella_whatsapp)
-            for distanza in distanze:
-                y = rettangolo.bottom - distanza
-                if y > rettangolo.top + 40:
-                    ys.append(y)
-            for y in ys:
-                if _incolla_nel_punto(hwnd, x, y, testo):
-                    _y_casella_whatsapp = y
-                    if progresso is not None:
-                        progresso(0.62)
-                    return True
-                if time.time() >= inizio + secondi:
-                    break
-            if not _pausa(0.3):
-                return False
-        return False
-    finally:
-        _appunti_scrivi(originale or "")
-
-
-def _messaggio_pronto_in_casella(hwnd, numero, testo, progresso, secondi):
-    """Aspetta che in basso ci sia questo messaggio. Solo allora si può premere Invio.
-
-    Se parte il link e subito dopo Invio, WhatsApp scrive il testo troppo tardi:
-    l'appuntamento risulta salvato e il messaggio esce solo all'operazione dopo.
-    """
-    inizio = time.time()
-    ultimo_link = inizio
-    while time.time() - inizio < secondi:
-        if progresso is not None and secondi > 0:
-            fatto = min(0.95, (time.time() - inizio) / secondi)
-            progresso(0.5 + 0.12 * fatto)
-        if _attendi_casella_windows(hwnd, testo, 1.8):
-            if progresso is not None:
-                progresso(0.62)
-            return True
-        if time.time() - ultimo_link >= 1.6:
-            _rivela_whatsapp_nascosto()
-            _metti_whatsapp_cliccabile(hwnd)
-            if not _apri_url_whatsapp("whatsapp://send", numero, testo):
-                return False
-            ultimo_link = time.time()
-        if not _pausa(0.3):
-            return False
-    return False
 
 
 def _foto_fondo_subito(hwnd):
@@ -4248,36 +3153,6 @@ def _annulla_registrazione(hwnd):
     _attesa_invio(0.25)
 
 
-def _aspetta_pulsante_verde(hwnd, secondi):
-    scadenza = time.time() + secondi
-    while time.time() < scadenza:
-        if _sta_registrando(hwnd):
-            _annulla_registrazione(hwnd)
-        punto = _punto_invio_verde(hwnd)
-        if punto:
-            return punto
-        if not _pausa(0.3):
-            return None
-    return None
-
-
-def _svuota_casella(hwnd):
-    """Toglie il testo rimasto, così il messaggio nuovo non si attacca a quello prima."""
-    if not hwnd or _punto_invio_verde(hwnd) is None:
-        return
-    rettangolo = _rettangolo_finestra(hwnd)
-    if rettangolo is None:
-        return
-    larghezza = rettangolo.right - rettangolo.left
-    altezza = rettangolo.bottom - rettangolo.top
-    _porta_fuoco_whatsapp(hwnd)
-    _clicca_breve(
-        rettangolo.left + int(larghezza * 0.55),
-        rettangolo.top + int(altezza * 0.93),
-    )
-    _premi_con_ctrl_windows(0x41)
-    _premi_tasto_windows(0x2E)
-    _pausa(0.3)
 
 
 def _trova_casella_messaggio(auto, uia):
@@ -4421,18 +3296,22 @@ def _bozza_contiene_messaggio(bozza, testo):
 
 def _aspetta_testo_in_casella(hwnd, secondi, testo=""):
     """Vero appena in casella c'è questo messaggio. Non aspetta il disegno della chat."""
-    del hwnd
     _fase_invio("pulsante")
     fine = time.time() + secondi
     while time.time() < fine:
-        bozza = _leggi_bozza_whatsapp()
-        if testo and _bozza_contiene_messaggio(bozza, testo):
-            return True
-        if not testo and str(bozza).startswith("BOZZA:"):
-            return True
+        if testo and (sys.platform == "darwin" or (hwnd and os.name == "nt")):
+            copia = _copia_casella_rapida(hwnd)
+            if copia and _stessa_bozza(copia, testo):
+                return True
+        else:
+            bozza = _leggi_bozza_whatsapp()
+            if testo and _bozza_contiene_messaggio(bozza, testo):
+                return True
+            if not testo and str(bozza).startswith("BOZZA:"):
+                return True
         if time.time() >= fine:
             return False
-        _attesa_invio(0.05)
+        _attesa_invio(0.04)
     return False
 
 
@@ -4561,6 +3440,8 @@ def _ripristina_campo_testo_vuoto(hwnd=None):
 
 def _copia_casella_rapida(hwnd):
     """Copia la casella. None se la copia non parte, testo vuoto se la casella è vuota."""
+    if sys.platform == "darwin":
+        return _copia_casella_mac()
     if os.name != "nt" or not hwnd:
         return None
     if not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
@@ -4572,11 +3453,11 @@ def _copia_casella_rapida(hwnd):
         _premi_con_ctrl_windows(0x41)
         _premi_con_ctrl_windows(0x43)
         copia = _SENTINELLA_APPUNTI
-        for _ in range(4):
-            time.sleep(0.03)
+        for _ in range(3):
             copia = _appunti_windows() or ""
             if copia != _SENTINELLA_APPUNTI:
                 break
+            time.sleep(0.02)
         if copia == _SENTINELLA_APPUNTI:
             return None
         return copia
@@ -4591,7 +3472,12 @@ def _aspetta_testo_copiato(hwnd, testo, secondi):
         copia = _copia_casella_rapida(hwnd)
         if copia and _stessa_bozza(copia, testo):
             return True
-        if copia and "10.5" in copia and not _stessa_bozza(copia, testo):
+        if (
+            copia
+            and "10.5" in copia
+            and len(copia) < len(testo or "") + 40
+            and not _stessa_bozza(copia, testo)
+        ):
             return False
         if time.time() >= fine:
             return False
@@ -4603,10 +3489,10 @@ def _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=False):
     """Apre la chat, poi attende il testo precompilato."""
     global _bozza_gia_scritta
     _bozza_gia_scritta = None
-    if link_gia_aperto and testo and _aspetta_testo_copiato(hwnd, testo, 0.7):
+    if link_gia_aperto and testo and _aspetta_testo_copiato(hwnd, testo, 0.2):
         _bozza_gia_scritta = (numero, testo)
         return True
-    bozza = _leggi_bozza_whatsapp()
+    bozza = "" if sys.platform == "darwin" else _leggi_bozza_whatsapp()
     if testo and _bozza_contiene_messaggio(bozza, testo):
         _bozza_gia_scritta = (numero, testo)
         return True
@@ -4621,10 +3507,10 @@ def _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=False):
     if not link_gia_aperto and not _apri_url_whatsapp("whatsapp://send", numero, testo):
         return False
     _fase_invio("scrittura")
-    if _aspetta_testo_in_casella(hwnd, 5.0, testo):
+    if _aspetta_testo_in_casella(hwnd, 1.2, testo):
         _bozza_gia_scritta = (numero, testo)
         return True
-    bozza = _leggi_bozza_whatsapp()
+    bozza = "" if sys.platform == "darwin" else _leggi_bozza_whatsapp()
     if (
         str(bozza).startswith("BOZZA:")
         and "10.5" in bozza
@@ -4634,19 +3520,25 @@ def _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=False):
             return False
         if not _apri_url_whatsapp("whatsapp://send", numero, testo):
             return False
-        if _aspetta_testo_in_casella(hwnd, 3.0, testo):
+        if _aspetta_testo_in_casella(hwnd, 0.8, testo):
             _bozza_gia_scritta = (numero, testo)
             return True
     # Un avvio a freddo può aprire la finestra senza applicare il link.
     # Riapri la chat solo prima di qualunque comando di invio.
-    if not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
+    if sys.platform == "darwin":
+        if not _attiva_whatsapp_mac():
+            return False
+    elif not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
         return False
     if not _apri_url_whatsapp("whatsapp://send", numero, testo):
         return False
-    if _aspetta_testo_in_casella(hwnd, 2.0, testo):
+    if _aspetta_testo_in_casella(hwnd, 0.6, testo):
         _bozza_gia_scritta = (numero, testo)
         return True
-    if not _sostituisci_bozza_desktop(hwnd, numero, testo):
+    if sys.platform == "darwin":
+        if not _incolla_bozza_mac(testo):
+            return False
+    elif not _sostituisci_bozza_desktop(hwnd, numero, testo):
         return False
     _bozza_gia_scritta = (numero, testo)
     return True
@@ -4682,7 +3574,7 @@ def _sostituisci_bozza_desktop(hwnd, numero, testo):
         if not _whatsapp_ha_il_fuoco(hwnd):
             return False
         _premi_con_ctrl_windows(0x56)
-        pronta = _aspetta_testo_in_casella(hwnd, 2.0, testo)
+        pronta = _aspetta_testo_in_casella(hwnd, 0.6, testo)
         return pronta
     finally:
         _appunti_scrivi(originale or "")
@@ -4716,49 +3608,29 @@ def _fuoco_casella_testo(hwnd):
     larghezza = rettangolo.right - rettangolo.left
     altezza = rettangolo.bottom - rettangolo.top
     _clicca_breve(
-        rettangolo.left + int(larghezza * 0.58),
+        rettangolo.left + int(larghezza * 0.62),
         rettangolo.top + int(altezza * 0.93),
     )
 
 
 def _messaggio_uscito(hwnd, secondi):
-    """Vero se la casella si è svuotata. Il pulsante verde conta solo se prima c'era."""
-    global _fondo_cache, _casella_svuotata
+    """Vero appena la casella è vuota. Non aspetta oltre il tempo indicato."""
+    global _casella_svuotata
 
-    limite = time.time() + max(1.6, secondi)
-    if os.name == "nt":
-        fine_rapida = time.time() + 0.45
-        while time.time() < fine_rapida:
+    limite = time.time() + secondi
+    while time.time() < limite:
+        if sys.platform == "darwin" or (hwnd and os.name == "nt"):
             copia = _copia_casella_rapida(hwnd)
             if copia == "":
                 _casella_svuotata = True
                 return True
-            if time.time() >= fine_rapida:
-                break
-            _attesa_invio(0.04)
-    visto_verde = False
-    while True:
-        if _sta_registrando(hwnd):
-            _annulla_registrazione(hwnd)
-            return False
-        bozza = _leggi_bozza_whatsapp()
-        if bozza == "VUOTA":
-            _casella_svuotata = True
-            return True
-        if bozza.startswith("BOZZA:"):
-            if time.time() >= limite:
-                return False
-            _attesa_invio(0.04)
-            continue
-        _fondo_cache = None
-        if _punto_invio_verde(hwnd):
-            visto_verde = True
-        elif visto_verde and _stato_casella == "vuota":
+        elif _leggi_bozza_whatsapp() == "VUOTA":
             _casella_svuotata = True
             return True
         if time.time() >= limite:
-            return False
-        _attesa_invio(0.04)
+            break
+        _attesa_invio(0.03)
+    return False
 
 
 def _invia_bozza_con_invio(testo, progresso=None):
@@ -4766,9 +3638,6 @@ def _invia_bozza_con_invio(testo, progresso=None):
     global _ultimo_motivo_invio, _bozza_gia_scritta
     _fase_invio("invio")
     if sys.platform == "darwin":
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-            return False
         _attiva_whatsapp_mac()
         if not _clicca_nel_testo_mac():
             if not _ultimo_motivo_invio:
@@ -4777,26 +3646,36 @@ def _invia_bozza_con_invio(testo, progresso=None):
                     "Controlla Accessibilità per il programma 10.5."
                 )
             return False
-        time.sleep(0.12)
-        if not _premi_tasto_reale_mac(36):
+        # Stessi tempi di Windows: prima la pressione, poi il rilascio
+        # quando la casella ha avuto il tempo di svuotarsi.
+        if not _premi_tasto_reale_mac(36, fase="giu"):
+            _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
+            return False
+        time.sleep(0.03)
+        if not _premi_tasto_reale_mac(36, fase="su"):
             _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
             return False
         _fase_invio("verifica")
-        uscito = _messaggio_uscito_mac(testo, 5.0)
+        uscito = _messaggio_uscito(None, 0.35)
     else:
         hwnd = _whatsapp_sopra
-        if _sta_registrando(hwnd):
-            _annulla_registrazione(hwnd)
-            return False
         if not _whatsapp_ha_il_fuoco(hwnd) and not _porta_fuoco_whatsapp(hwnd):
             return False
         _fuoco_casella_testo(hwnd)
-        if not _invia_input_windows([(0x0D, True), (0x0D, False)]):
+        _rilascia_modificatori_windows()
+        # Prima solo la pressione. Il rilascio arriva dopo, a casella già vuota:
+        # insieme, WhatsApp manda due volte lo stesso testo.
+        if not _invia_input_windows([(0x0D, True)]):
+            _rilascia_tasti_windows(0x0D)
+            _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
+            return False
+        time.sleep(0.03)
+        if not _invia_input_windows([(0x0D, False)]):
             _rilascia_tasti_windows(0x0D)
             _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
             return False
         _fase_invio("verifica")
-        uscito = _messaggio_uscito(hwnd, 5.0)
+        uscito = _messaggio_uscito(hwnd, 0.35)
     if uscito:
         _bozza_gia_scritta = None
         if progresso is not None:
@@ -4830,12 +3709,20 @@ def _invia_con_tasto_invio(hwnd, progresso, testo_atteso=None):
         if not _whatsapp_ha_il_fuoco(hwnd):
             _ultimo_motivo_invio = "WhatsApp Desktop ha perso il focus prima dell'invio."
             return False
-        if not _invia_input_windows([(0x0D, True), (0x0D, False)]):
+        _rilascia_modificatori_windows()
+        if not _invia_input_windows([(0x0D, True)]):
+            _rilascia_tasti_windows(0x0D)
+            _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
+            return False
+        fine_tasto = time.time() + 0.05
+        while time.time() < fine_tasto and _leggi_bozza_whatsapp() != "VUOTA":
+            time.sleep(0.02)
+        if not _invia_input_windows([(0x0D, False)]):
             _rilascia_tasti_windows(0x0D)
             _ultimo_motivo_invio = "Windows non ha completato il comando di tastiera per WhatsApp."
             return False
     _fase_invio("verifica")
-    if _messaggio_uscito(hwnd, 5.0):
+    if _messaggio_uscito(hwnd, 0.6):
         if progresso is not None:
             progresso(0.9)
         return True
@@ -4919,22 +3806,16 @@ def _invia_con_whatsapp_desktop_passi(numero, testo, progresso=None):
             _metti_whatsapp_cliccabile(hwnd)
         if progresso:
             progresso(0.45)
-        pronta = (
-            _apri_chat_con_testo_mac(numero, testo)
-            if sys.platform == "darwin"
-            else _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=True)
-        )
+        pronta = _apri_chat_con_testo(hwnd, numero, testo, link_gia_aperto=True)
         if not pronta:
-            if sys.platform != "darwin":
-                _ripristina_campo_testo_vuoto(hwnd)
-                if not _accesso_desktop_whatsapp_pronto():
-                    return False
+            _ripristina_campo_testo_vuoto(hwnd)
+            if sys.platform != "darwin" and not _accesso_desktop_whatsapp_pronto():
+                return False
             if not _ultimo_motivo_invio:
                 _ultimo_motivo_invio = "WhatsApp Desktop non ha preparato il messaggio nella chat."
             return False
         if not _invia_con_tasto_invio(hwnd, progresso, testo_atteso=testo):
-            if sys.platform != "darwin":
-                _ripristina_campo_testo_vuoto(hwnd)
+            _ripristina_campo_testo_vuoto(hwnd)
             if not _ultimo_motivo_invio:
                 _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
             return False
@@ -4989,54 +3870,7 @@ def _whatsapp_segnala_numero_errato():
     return trovata
 
 
-def _nascondi_finestre_mac():
-    """Sul Mac sposta fuori schermo solo WhatsApp e la finestra di WhatsApp Web."""
-    if sys.platform != "darwin" or _mostra_accesso:
-        return
-    _osascript(
-        """
-tell application "System Events"
-    if exists process "WhatsApp" then
-        tell process "WhatsApp"
-            repeat with f in windows
-                try
-                    set position of f to {-5000, -5000}
-                    set size of f to {1100, 800}
-                end try
-            end repeat
-        end tell
-    end if
-    repeat with nome in {"Google Chrome", "Microsoft Edge", "Chromium"}
-        if exists process (nome as text) then
-            tell process (nome as text)
-                repeat with f in windows
-                    try
-                        set titolo to name of f as text
-                        if titolo contains "WhatsApp" or titolo contains "whatsapp" then
-                            set position of f to {-5000, -5000}
-                        end if
-                    end try
-                end repeat
-            end tell
-        end if
-    end repeat
-end tell
-""",
-        timeout=4,
-    )
 
-
-def _nascondi_browser_mac():
-    _nascondi_finestre_mac()
-
-
-def _argomenti_browser_nascosto():
-    """Il browser di WhatsApp Web nasce fuori dall'area visibile."""
-    return [
-        "--window-position=-32000,-32000",
-        "--window-size=1100,800",
-        "--disable-notifications",
-    ]
 
 
 def _mostra_whatsapp_sullo_schermo():
@@ -5523,30 +4357,3 @@ def _porta_fuoco_whatsapp(hwnd):
     return _whatsapp_ha_il_fuoco(hwnd)
 
 
-def _premi_invio_su_finestra(hwnd, testo, rimetti_grande=False, progresso=None):
-    """Invia con i tasti, tenendo la finestra invisibile."""
-    del rimetti_grande
-    _rivela_whatsapp_nascosto()
-    _porta_fuoco_whatsapp(hwnd)
-    if not _pausa(0.35, progresso, 0.5, 0.62):
-        return False
-    return _invia_dagli_appunti_windows(hwnd, testo, progresso)
-
-
-def _invia_invio_senza_mostrare(hwnd):
-    """Manda Invio alla finestra nascosta, senza attivarla."""
-    import ctypes
-    from ctypes import wintypes
-
-    if not hwnd:
-        return
-    user32 = _user32()
-    if not getattr(_user32, "chiusura_pronta", False):
-        user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.PostMessageW.restype = wintypes.BOOL
-        _user32.chiusura_pronta = True
-    scan = user32.MapVirtualKeyW(0x0D, 0) & 0xFF
-    premuto = 1 | (scan << 16)
-    rilasciato = premuto | (1 << 30) | (1 << 31)
-    user32.PostMessageW(hwnd, 0x0100, 0x0D, premuto)
-    user32.PostMessageW(hwnd, 0x0101, 0x0D, rilasciato)

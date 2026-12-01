@@ -50,10 +50,12 @@ def prova_sorgente():
     desktop = estrai("_invia_con_whatsapp_desktop")
     if "_invia_con_whatsapp_desktop_mac_corpo" in desktop:
         raise SystemExit("Il Mac non usa l'invio di Windows.")
-    if "_premi_tasto_reale_mac(36)" not in invia or "_invia_input_windows" not in invia:
+    if "_premi_tasto_reale_mac(36, fase=\"giu\")" not in invia or "_invia_input_windows" not in invia:
         raise SystemExit("Manca l'invio unico di Windows.")
-    if "_messaggio_uscito_mac(" not in invia or "_messaggio_uscito(" not in invia:
+    if invia.count("_messaggio_uscito(") < 2:
         raise SystemExit("L'invio non controlla che il testo sia uscito.")
+    if "_messaggio_uscito_mac(" in invia:
+        raise SystemExit("Il Mac non usa lo stesso controllo di Windows.")
     if "_premi_pulsante_verde_mac()" in invia:
         raise SystemExit("L'invio segna il messaggio come partito senza controllare la casella.")
     if "CGEventCreateKeyboardEvent" not in tasto:
@@ -67,16 +69,16 @@ def prova_script():
     mostra = script_tra_virgolette(estrai("_blocco_mostra_whatsapp_mac"))
     testo = script_tra_virgolette(estrai("_clicca_nel_testo_mac"))
     testo = testo.replace("__MOSTRA__", mostra)
-    if "click at {px + (w * 0.68), py + h - 36}" not in testo:
+    if "click at {px + (w * 0.62), py + (h * 0.93)}" not in testo:
         raise SystemExit("Lo script non clicca dentro la casella.")
     compila("casella", testo)
 
 
 def prova_punto_dentro_finestra():
-    """Finestra 1100x800 in (80, 60): il clic resta nella casella, lontano dal microfono."""
+    """Finestra 1100x800 in (80, 60): stesso punto della casella di Windows."""
     px, py, larghezza, altezza = 80, 60, 1100, 800
-    x = px + (larghezza * 0.68)
-    y = py + altezza - 36
+    x = px + (larghezza * 0.62)
+    y = py + (altezza * 0.93)
     if not (px < x < px + larghezza and py < y < py + altezza):
         raise SystemExit(f"Il clic nella casella esce dalla finestra: {x}, {y}")
     if x > px + larghezza - 80:
