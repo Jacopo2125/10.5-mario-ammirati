@@ -47,16 +47,15 @@ def compila(nome, script):
 def prova_sorgente():
     invia = estrai("_invia_con_tasto_invio_mac")
     tasto = estrai("_premi_tasto_reale_mac")
-    verde = estrai("_premi_pulsante_verde_mac")
     if "_premi_tasto_reale_mac(36)" not in invia:
         raise SystemExit("L'invio non preme Invio come su Windows.")
-    if "_premi_pulsante_verde_mac()" not in invia:
-        raise SystemExit("Se Invio non manda, non preme il pulsante verde.")
+    if "_messaggio_uscito_mac(" not in invia:
+        raise SystemExit("L'invio non controlla che il testo sia uscito, come su Windows.")
+    if "_premi_pulsante_verde_mac()" in invia:
+        raise SystemExit("L'invio segna il messaggio come partito senza controllare la casella.")
     if "CGEventCreateKeyboardEvent" not in tasto:
         raise SystemExit("Invio non usa il tasto vero di macOS.")
-    if 'AXPress' not in verde:
-        raise SystemExit("Il pulsante verde non viene premuto.")
-    if "CGEventCreateMouseEvent" in invia or "CGEventCreateMouseEvent" in verde:
+    if "CGEventCreateMouseEvent" in invia:
         raise SystemExit("L'invio usa ancora l'evento mouse di Python.")
     print("sorgente: ok")
 

@@ -847,7 +847,8 @@ def chiudi_lotto_whatsapp():
             try:
                 if _lotto_whatsapp == 0:
                     _whatsapp_davanti_mac = False
-                    _termina_sessione_whatsapp_desktop()
+                    if sys.platform != "darwin" or _casella_svuotata:
+                        _termina_sessione_whatsapp_desktop()
             finally:
                 _libera_invio_whatsapp()
     finally:
@@ -1214,11 +1215,16 @@ def _metti_app_dietro():
 
 
 def _ripristina_finestre():
-    """L'invio è finito: il programma è rimasto dov'era."""
+    """L'invio è finito: il programma è rimasto dov'era.
+
+    Sul Mac WhatsApp si chiude solo se il testo è uscito dalla casella.
+    Se l'invio non è confermato, la chat resta aperta e compare Riprova.
+    """
     global _app_dietro, _flag_originali, _whatsapp_sopra, _whatsapp_davanti_mac
     if _lotto_whatsapp == 0:
         _whatsapp_davanti_mac = False
-        _termina_sessione_whatsapp_desktop()
+        if sys.platform != "darwin" or _casella_svuotata:
+            _termina_sessione_whatsapp_desktop()
     _app_dietro = False
     _flag_originali = []
     _whatsapp_sopra = None
@@ -2418,19 +2424,18 @@ def _aspetta_messaggio_nel_campo_mac(testo, secondi):
 
 
 def _apri_chat_con_testo_mac(numero, testo):
-    """Apre la chat con il testo già scritto dal link di WhatsApp.
-
-    Non legge la casella prima dell'invio: selezionare tutto sposta il cursore
-    e Invio non parte più.
-    """
+    """Il link è già aperto. Aspetta il testo in casella, senza aprire la chat una seconda volta."""
     global _bozza_gia_scritta
     _attiva_whatsapp_mac()
-    if not _apri_whatsapp_mac(numero, testo):
-        return False
-    _bozza_gia_scritta = (numero, testo)
     _fase_invio("scrittura")
-    _attesa_invio(1.6)
-    return True
+    fine = time.time() + 5.0
+    while time.time() < fine:
+        letto = _leggi_casella_mac()
+        if letto and _stessa_bozza(letto, testo):
+            _bozza_gia_scritta = (numero, testo)
+            return True
+        _attesa_invio(0.35)
+    return False
 
 
 def _aspetta_verde_mac(secondi):
@@ -2446,24 +2451,6 @@ def _aspetta_verde_mac(secondi):
             return True
         _attesa_invio(0.15)
     return False
-
-
-def _messaggio_uscito_mac(secondi):
-    """Una foto: vero appena il pulsante verde non c'è più."""
-    global _fondo_cache_mac
-
-    limite = time.time() + max(0.2, secondi)
-    _attesa_invio(0.2)
-    while True:
-        _fondo_cache_mac = None
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-            return False
-        if _verde_mac() is False:
-            return True
-        if time.time() >= limite:
-            return False
-        _attesa_invio(0.12)
 
 
 def _clicca_verde_mac():
@@ -2703,16 +2690,50 @@ return azione
     return uscita in ("PREMUTO", "CLICCATO")
 
 
-def _invia_con_tasto_invio_mac(testo, progresso=None):
-    """Come su Windows: fuoco sulla casella, Invio vero, e si controlla che il testo esca.
+def _leggi_casella_mac():
+    """Copia la casella, come fa Windows. None se la copia non è partita."""
+    originale = _leggi_appunti_mac()
+    try:
+        if not _clicca_nel_testo_mac():
+            return None
+        _appunti_scrivi(_SENTINELLA_APPUNTI)
+        letto = _leggi_dopo_copia_mac()
+    finally:
+        _ripristina_appunti_mac(originale or "")
+    if letto is None or letto == _SENTINELLA_APPUNTI:
+        return None
+    return letto
 
-    Se Invio non manda, parte Comando+Invio (è il Ctrl+Invio di Windows).
-    Se il testo è ancora lì, si preme il cerchio verde una volta sola.
-    """
+
+def _messaggio_uscito_mac(testo, secondi):
+    """Vero solo se la casella è vuota, come il controllo di Windows. Il testo ancora lì non conta."""
+    global _casella_svuotata
+    limite = time.time() + max(1.6, secondi)
+    while time.time() < limite:
+        if _registrazione_mac():
+            _annulla_registrazione_mac()
+            return False
+        letto = _leggi_casella_mac()
+        if letto == "":
+            _casella_svuotata = True
+            return True
+        if letto and _stessa_bozza(letto, testo):
+            _attesa_invio(0.25)
+            continue
+        if time.time() >= limite:
+            break
+        _attesa_invio(0.25)
+    return False
+
+
+def _invia_con_tasto_invio_mac(testo, progresso=None):
+    """Lo stesso passaggio di Windows: clic nella casella, Invio, e il testo deve uscire."""
     global _bozza_gia_scritta, _ultimo_motivo_invio
     _fase_invio("invio")
     if _registrazione_mac():
         _annulla_registrazione_mac()
+        return False
+    _attiva_whatsapp_mac()
     if not _clicca_nel_testo_mac():
         if not _ultimo_motivo_invio:
             _ultimo_motivo_invio = (
@@ -2720,55 +2741,19 @@ def _invia_con_tasto_invio_mac(testo, progresso=None):
                 "Controlla Accessibilità per il programma 10.5."
             )
         return False
-    _attesa_invio(0.12)
+    time.sleep(0.12)
     if not _premi_tasto_reale_mac(36):
         _ultimo_motivo_invio = "Mac non è riuscito a premere Invio dentro WhatsApp."
         return False
-    _attesa_invio(0.45, 0.82)
-    if _registrazione_mac():
-        _annulla_registrazione_mac()
-        return False
-    stato = _stato_bozza_mac(testo)
-    if stato == "uscita":
+    _fase_invio("verifica")
+    if _messaggio_uscito_mac(testo, 5.0):
         _bozza_gia_scritta = None
         if progresso is not None:
             progresso(0.9)
         return True
-    if stato == "presente":
-        if not _premi_tasto_reale_mac(36, comando=True):
-            _ultimo_motivo_invio = "Mac non è riuscito a premere Invio dentro WhatsApp."
-            return False
-        _attesa_invio(0.4)
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-            return False
-        stato = _stato_bozza_mac(testo)
-        if stato == "uscita":
-            _bozza_gia_scritta = None
-            if progresso is not None:
-                progresso(0.9)
-            return True
-    if not _premi_pulsante_verde_mac():
-        if not _ultimo_motivo_invio:
-            _ultimo_motivo_invio = (
-                "Mac non è riuscito a premere il pulsante verde di WhatsApp. "
-                "Controlla Accessibilità per il programma 10.5."
-            )
-        return False
-    _attesa_invio(0.45, 0.9)
-    if _registrazione_mac():
-        _annulla_registrazione_mac()
-        return False
-    if _stato_bozza_mac(testo) == "presente":
-        _ultimo_motivo_invio = (
-            "Il messaggio è rimasto nella casella di WhatsApp. "
-            "Il pulsante verde non è stato premuto."
-        )
-        return False
-    _bozza_gia_scritta = None
-    if progresso is not None:
-        progresso(0.9)
-    return True
+    if not _ultimo_motivo_invio:
+        _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
+    return False
 
 
 def _premi_invio_mac(testo, progresso=None, gia_pronto=False):
@@ -4050,7 +4035,8 @@ def _invia_con_whatsapp_desktop_mac_corpo(numero, testo, progresso=None):
 
 
 def _invia_con_whatsapp_desktop_mac_passi(numero, testo, progresso=None):
-    global _blocco_nascondi
+    global _blocco_nascondi, _casella_svuotata
+    _casella_svuotata = False
     if progresso:
         progresso(0.08)
     _metti_app_dietro()
@@ -4076,10 +4062,12 @@ def _invia_con_whatsapp_desktop_mac_passi(numero, testo, progresso=None):
         if progresso:
             progresso(0.45)
         if not _apri_chat_con_testo_mac(numero, testo):
-            _ripristina_campo_testo_vuoto()
+            if not _ultimo_motivo_invio:
+                _ultimo_motivo_invio = "WhatsApp Desktop non ha preparato il messaggio nella chat."
             return False
         if not _invia_con_tasto_invio_mac(testo, progresso):
-            _ripristina_campo_testo_vuoto()
+            if not _ultimo_motivo_invio:
+                _ultimo_motivo_invio = "WhatsApp Desktop non ha confermato l'invio dalla chat."
             return False
         global _bozza_gia_scritta
         _bozza_gia_scritta = None
