@@ -78,6 +78,9 @@ else
 fi
 
 xattr -cr "$app" 2>/dev/null || true
+# Assistant, Designer e Linguist sono strumenti di Qt. Un collegamento interno
+# fa fallire la firma, e l'agenda non li apre.
+find "$app/Contents" -type d -name '*__dot__app' -prune -exec rm -rf {} +
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
