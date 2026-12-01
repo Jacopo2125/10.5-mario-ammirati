@@ -23,10 +23,11 @@ def estrai(nome):
 
 
 def script_tra_virgolette(corpo):
-    trovato = re.search(r'"""(.*?)"""', corpo, re.S)
-    if not trovato:
-        raise SystemExit(f"Script non trovato in {corpo[:40]!r}")
-    return trovato.group(1)
+    trovati = re.findall(r'"""(.*?)"""', corpo, re.S)
+    for pezzo in trovati:
+        if "tell application" in pezzo:
+            return pezzo
+    raise SystemExit(f"Script non trovato in {corpo[:40]!r}")
 
 
 def compila(nome, script):
@@ -44,24 +45,24 @@ def compila(nome, script):
 
 
 def prova_sorgente():
-    clicca = estrai("_clicca_punto_mac")
+    manda = estrai("_manda_subito_mac")
     invia = estrai("_invia_con_tasto_invio_mac")
-    if "click at {__X__, __Y__}" not in clicca:
-        raise SystemExit("Il clic non usa più le coordinate della finestra.")
-    if "CGEventCreateMouseEvent" in clicca:
-        raise SystemExit("Il clic sul pulsante usa ancora l'evento mouse di Python.")
-    if "_invio_mac(False)" not in invia or "_clicca_invia_coordinate_mac()" not in invia:
-        raise SystemExit("L'invio non clicca il pulsante e non preme Invio.")
+    if "key code 36" not in manda:
+        raise SystemExit("L'invio non preme Invio nella casella.")
+    if "CGEventCreateMouseEvent" in manda:
+        raise SystemExit("L'invio usa ancora l'evento mouse di Python.")
+    if "_manda_subito_mac()" not in invia:
+        raise SystemExit("Dopo il testo il programma non manda il messaggio.")
     print("sorgente: ok")
 
 
 def prova_script():
     mostra = script_tra_virgolette(estrai("_blocco_mostra_whatsapp_mac"))
-    clicca = script_tra_virgolette(estrai("_clicca_punto_mac"))
-    clicca = clicca.replace("__MOSTRA__", mostra).replace("__X__", "400").replace("__Y__", "300")
-    if "click at {400, 300}" not in clicca:
-        raise SystemExit("Le coordinate non entrano nello script del clic.")
-    compila("clic_invia", clicca)
+    manda = script_tra_virgolette(estrai("_manda_subito_mac"))
+    manda = manda.replace("__MOSTRA__", mostra)
+    if "key code 36" not in manda:
+        raise SystemExit("Lo script non preme Invio.")
+    compila("manda_subito", manda)
 
     invio = script_tra_virgolette(estrai("_invio_mac"))
     invio = invio.replace("__MOSTRA__", mostra).replace("__MOD__", "")

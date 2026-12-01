@@ -2418,30 +2418,19 @@ def _aspetta_messaggio_nel_campo_mac(testo, secondi):
 
 
 def _apri_chat_con_testo_mac(numero, testo):
-    """Mette il testo nella chat. È pronta quando il messaggio è nel campo."""
+    """Apre la chat con il testo già scritto dal link di WhatsApp.
+
+    Non legge la casella prima dell'invio: selezionare tutto sposta il cursore
+    e Invio non parte più.
+    """
     global _bozza_gia_scritta
     _attiva_whatsapp_mac()
-    if _bozza_gia_scritta == (numero, testo):
-        if _campo_ha_questo_messaggio_mac(testo) is not False:
-            return True
-        _bozza_gia_scritta = None
-    elif _bozza_gia_scritta is not None or _campo_ha_questo_messaggio_mac(testo) is False:
-        _svuota_bozza_mac()
-        _bozza_gia_scritta = None
     if not _apri_whatsapp_mac(numero, testo):
         return False
     _bozza_gia_scritta = (numero, testo)
     _fase_invio("scrittura")
-    if _aspetta_messaggio_nel_campo_mac(testo, 3.0):
-        return True
-    _attiva_whatsapp_mac()
-    if not _apri_whatsapp_mac(numero, testo):
-        return False
-    _attesa_invio(0.8)
-    if _aspetta_messaggio_nel_campo_mac(testo, 2.0):
-        return True
-    # Il link ha già scritto il messaggio e non risulta un testo diverso.
-    return _campo_ha_questo_messaggio_mac(testo) is not False
+    _attesa_invio(1.6)
+    return True
 
 
 def _aspetta_verde_mac(secondi):
@@ -2489,63 +2478,63 @@ def _clicca_verde_mac():
     return _clicca_punto_mac(fx + (fw * 0.935), fy + (fh * 0.925))
 
 
-def _messaggio_ancora_visibile_mac(testo):
-    """Vero solo se il pulsante verde c'è ancora, o se questo testo è ancora in casella."""
-    verde = _verde_mac()
-    if verde is True:
-        return True
-    if verde is False:
-        return False
-    return _campo_ha_questo_messaggio_mac(testo) is True
+def _manda_subito_mac():
+    """Il testo è nel campo: un solo comando clicca la casella e preme Invio.
+
+    È lo stesso gesto di Windows. Non cerca il pulsante verde e non tocca
+    il microfono: Invio, con il cursore nella casella, manda il messaggio.
+    """
+    uscita = _osascript(
+        """
+tell application "WhatsApp" to activate
+delay 0.3
+tell application "System Events"
+    if not (exists process "WhatsApp") then return "no"
+    tell process "WhatsApp"
+__MOSTRA__
+        if (count of windows) is 0 then return "no"
+        set f to window 1
+        set px to item 1 of (position of f)
+        set py to item 2 of (position of f)
+        set w to item 1 of (size of f)
+        set h to item 2 of (size of f)
+        if px < -3000 or py < -3000 then return "no"
+        set frontmost to true
+    end tell
+    click at {px + (w * 0.62), py + (h * 0.92)}
+    delay 0.2
+    tell process "WhatsApp"
+        set frontmost to true
+        key code 36
+    end tell
+end tell
+return "ok"
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
+        timeout=8,
+    )
+    if uscita is None and _mac_manca_permesso_controllo():
+        global _ultimo_motivo_invio
+        _ultimo_motivo_invio = "permesso"
+    return uscita == "ok"
 
 
 def _invia_con_tasto_invio_mac(testo, progresso=None):
-    """Il testo è nel campo: clicca Invia e, se serve, preme Invio.
-
-    Il link di WhatsApp scrive il messaggio da solo. Il clic che mancava era
-    un evento del mouse costruito da Python: sul Mac quel punto non arriva
-    sul pulsante. Qui il clic usa le coordinate della finestra, le stesse
-    della casella, e Invio parte dal sistema come su Windows.
-    """
+    """Manda il messaggio appena è stato scritto, senza un clic sul pulsante."""
     global _bozza_gia_scritta, _ultimo_motivo_invio
+    del testo
     _fase_invio("invio")
     if _registrazione_mac():
         _annulla_registrazione_mac()
+    if not _manda_subito_mac():
+        if not _ultimo_motivo_invio:
+            _ultimo_motivo_invio = (
+                "Mac non è riuscito a premere Invio dentro WhatsApp. "
+                "Controlla Accessibilità per il programma 10.5."
+            )
         return False
-
-    _attiva_whatsapp_mac()
-    if not _clicca_verde_mac():
-        _clicca_invia_coordinate_mac()
-    _attesa_invio(0.3, 0.84)
+    _attesa_invio(0.55, 0.9)
     if _registrazione_mac():
         _annulla_registrazione_mac()
-
-    # Come Windows: Invio nella casella. Non tocca il microfono.
-    _clicca_casella_mac()
-    _attesa_invio(0.12, 0.86)
-    _invio_mac(False)
-    _attesa_invio(0.28, 0.88)
-
-    if _messaggio_ancora_visibile_mac(testo):
-        if not _clicca_invia_mac():
-            if not _clicca_verde_mac():
-                _clicca_invia_coordinate_mac()
-        _attesa_invio(0.25, 0.9)
-        if _registrazione_mac():
-            _annulla_registrazione_mac()
-        if _messaggio_ancora_visibile_mac(testo):
-            _invio_mac(True)
-            _attesa_invio(0.25, 0.92)
-
-    _fase_invio("verifica")
-    if _registrazione_mac():
-        _annulla_registrazione_mac()
-        return False
-    if _messaggio_ancora_visibile_mac(testo):
-        _ultimo_motivo_invio = (
-            "Mac non è riuscito a premere Invia dentro WhatsApp. "
-            "Controlla Accessibilità per il programma 10.5."
-        )
         return False
     _bozza_gia_scritta = None
     if progresso is not None:
