@@ -11,10 +11,16 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            suffisso: AppleSilicon
+          - runner: macos-15-intel
+            suffisso: Intel
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -30,12 +36,28 @@ jobs:
         env:
           PYTHON: python3
 
+      - name: Dai un nome al file
+        run: mv dist/10.5_Mario_Ammirati.dmg "dist/10.5_Mario_Ammirati_${{ matrix.suffisso }}.dmg"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Applicazione-Mac
-          path: dist/10.5_Mario_Ammirati.dmg
+          name: Applicazione-Mac-${{ matrix.suffisso }}
+          path: dist/10.5_Mario_Ammirati_${{ matrix.suffisso }}.dmg
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Scarica i due file
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Pubblica il file da scaricare
         uses: ncipollo/release-action@v1
@@ -44,10 +66,13 @@ jobs:
           name: Applicazione per macOS
           allowUpdates: true
           replacesArtifacts: true
-          artifacts: dist/10.5_Mario_Ammirati.dmg
+          artifacts: "dist/*.dmg"
           prerelease: true
           body: |
             Questo è il programma per il Mac, non un .exe di Windows.
-            Scarica 10.5_Mario_Ammirati.dmg, copialo sul Mac e aprilo.
-            Dentro c'è «10.5 Mario Ammirati.app»: trascinala in Applicazioni.
+            Scarica il file giusto:
+            - 10.5_Mario_Ammirati_AppleSilicon.dmg → Mac con chip M1/M2/M3/M4
+            - 10.5_Mario_Ammirati_Intel.dmg → Mac con processore Intel
+            Apri il .dmg, trascina «10.5 Mario Ammirati.app» in Applicazioni.
             La prima volta aprila con il tasto destro, poi Apri.
+            Il file .env va messo accanto all'app.

@@ -4,9 +4,13 @@ from dotenv import load_dotenv
 
 from core.percorsi import radice
 
+# Percorso del .env usato davvero, oppure None se non ne è stato trovato nessuno.
+ENV_TROVATO = None
+
 
 def _carica_env():
     """Carica il .env accanto all'app sul Mac, poi quello incluso, poi quello del codice."""
+    global ENV_TROVATO
     cartelle = []
     if getattr(sys, "frozen", False):
         exe_dir = os.path.dirname(os.path.abspath(sys.executable))
@@ -23,6 +27,7 @@ def _carica_env():
         percorso = os.path.join(cartella, ".env")
         if os.path.isfile(percorso):
             load_dotenv(percorso, override=True)
+            ENV_TROVATO = percorso
             return
 
 
@@ -31,7 +36,7 @@ _carica_env()
 DB_HOST = os.getenv('HOST', '127.0.0.1')
 DB_USER = os.getenv('USER', 'root')
 DB_PASSWORD = os.getenv('PASSWORD_ROOT', '')
-DB_NAME = os.getenv('DATABASE', 'fisiomira_medical')
+DB_NAME = os.getenv('DATABASE', 'db_10.5')
 
 DB_CONFIG = {
     'host': DB_HOST,

@@ -6,7 +6,7 @@ import threading
 if sys.platform == "darwin" and getattr(sys, "frozen", False):
     os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
 
-from core import db
+from core import config, db
 from core import style
 from core.percorsi import risorsa
 from PySide6.QtCore import QDate, QLoggingCategory, QObject, QTime, QTimer, Qt, Signal
@@ -821,12 +821,20 @@ if __name__ == "__main__":
     if db.errore_avvio() is not None:
         if principale["finestra"] is not None:
             principale["finestra"].close()
+        dettaglio = str(db.errore_avvio())
+        if not config.ENV_TROVATO:
+            dettaglio = (
+                "Manca il file .env accanto al programma.\n"
+                "Mettilo nella stessa cartella dell'applicazione "
+                "(vedi .env.example).\n\n" + dettaglio
+            )
         QMessageBox.critical(
             None,
             "Errore Database",
             "Impossibile preparare il database.\n\n"
-            "Verifica che MySQL sia acceso.\n\n"
-            f"Dettaglio: {db.errore_avvio()}",
+            "Verifica che MySQL sia acceso e che la password nel file .env "
+            "sia giusta.\n\n"
+            f"Dettaglio: {dettaglio}",
         )
         sys.exit(1)
 

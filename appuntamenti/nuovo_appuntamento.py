@@ -5276,11 +5276,21 @@ def _agente_browser():
     ).format(sistema=sistema)
 
 
+def _cartella_sessione_whatsapp():
+    """Dove tenere i dati del browser su Windows: accanto al codice, o in AppData se installato."""
+    if getattr(sys, "frozen", False):
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(
+            os.path.expanduser("~"), "AppData", "Local"
+        )
+        return os.path.join(base, "10.5 Mario Ammirati", "whatsapp_session")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "whatsapp_session")
+
+
 def _apri_browser_web(gestore, visibile):
     """Apre WhatsApp Web. Con l'accesso già fatto non crea nessuna finestra."""
     if sys.platform == "darwin":
         return _contesto_whatsapp_mac(gestore, visibile)
-    cartella = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "whatsapp_session")
+    cartella = _cartella_sessione_whatsapp()
     opzioni = {}
     if os.name == "nt":
         chrome_installato = any(

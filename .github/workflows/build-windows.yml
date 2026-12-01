@@ -1,0 +1,51 @@
+name: Build Windows App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: app-windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Costruisci l'eseguibile
+        shell: cmd
+        run: costruisci_windows.bat
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Applicazione-Windows
+          path: dist/10.5_Mario_Ammirati_Windows.zip
+          if-no-files-found: error
+
+      - name: Pubblica il file da scaricare
+        uses: ncipollo/release-action@v1
+        with:
+          tag: app-windows
+          name: Applicazione per Windows
+          allowUpdates: true
+          replacesArtifacts: true
+          artifacts: dist/10.5_Mario_Ammirati_Windows.zip
+          prerelease: true
+          body: |
+            Questo è il programma per Windows.
+            Scarica 10.5_Mario_Ammirati_Windows.zip, scompattalo e avvia
+            «10.5 Mario Ammirati.exe». Il file .env va messo accanto all'eseguibile.
