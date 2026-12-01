@@ -2489,65 +2489,59 @@ def _clicca_verde_mac():
     return _clicca_punto_mac(fx + (fw * 0.935), fy + (fh * 0.925))
 
 
-def _invia_con_tasto_invio_mac(testo, progresso=None):
-    """Il testo è nel campo: preme Invia da solo, senza toccare nulla.
+def _messaggio_ancora_visibile_mac(testo):
+    """Vero solo se il pulsante verde c'è ancora, o se questo testo è ancora in casella."""
+    verde = _verde_mac()
+    if verde is True:
+        return True
+    if verde is False:
+        return False
+    return _campo_ha_questo_messaggio_mac(testo) is True
 
-    Sul Mac il solo Invio simulato non basta: WhatsApp spesso tiene il fuoco
-    fuori dalla casella. Si prova prima il pulsante Invia vero (accessibilità),
-    poi il clic vero sul pulsante verde, poi clic nella casella + Invio vero,
-    infine il fuoco via accessibilità + Invio.
+
+def _invia_con_tasto_invio_mac(testo, progresso=None):
+    """Il testo è nel campo: clicca Invia e, se serve, preme Invio.
+
+    Il link di WhatsApp scrive il messaggio da solo. Il clic che mancava era
+    un evento del mouse costruito da Python: sul Mac quel punto non arriva
+    sul pulsante. Qui il clic usa le coordinate della finestra, le stesse
+    della casella, e Invio parte dal sistema come su Windows.
     """
     global _bozza_gia_scritta, _ultimo_motivo_invio
     _fase_invio("invio")
     if _registrazione_mac():
         _annulla_registrazione_mac()
         return False
-    if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
-        return False
 
-    uscito = False
-    for tentativo in range(5):
-        _attiva_whatsapp_mac()
-        _attesa_invio(0.2)
-        # Se nel frattempo è partito, non toccare altro.
-        if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
-            uscito = True
-            break
+    _attiva_whatsapp_mac()
+    if not _clicca_verde_mac():
+        _clicca_invia_coordinate_mac()
+    _attesa_invio(0.3, 0.84)
+    if _registrazione_mac():
+        _annulla_registrazione_mac()
 
-        if tentativo == 0:
-            # Come Windows: preme il pulsante Invia vero dell'interfaccia.
-            _clicca_invia_mac()
-            _attesa_invio(0.25, 0.84)
-        elif tentativo == 1:
-            # Clic vero del mouse sul pulsante verde visibile.
+    # Come Windows: Invio nella casella. Non tocca il microfono.
+    _clicca_casella_mac()
+    _attesa_invio(0.12, 0.86)
+    _invio_mac(False)
+    _attesa_invio(0.28, 0.88)
+
+    if _messaggio_ancora_visibile_mac(testo):
+        if not _clicca_invia_mac():
             if not _clicca_verde_mac():
                 _clicca_invia_coordinate_mac()
-            _attesa_invio(0.25, 0.86)
-        elif tentativo == 2:
-            # Clic vero nella casella e Invio vero da tastiera.
-            _clicca_casella_reale_mac()
-            _attesa_invio(0.25, 0.88)
-            _premi_tasto_reale_mac(36)
-        elif tentativo == 3:
-            # Fuoco accessibilità sulla casella e Invio.
-            _tasto_invio_mac()
-            _attesa_invio(0.2, 0.9)
-        else:
-            # Ultimo tentativo: clic sul pulsante verde/coordinate, solo se c'è testo.
-            if _campo_ha_questo_messaggio_mac(testo) is True or _verde_mac() is True:
-                if not _clicca_verde_mac():
-                    _clicca_invia_coordinate_mac()
-                _attesa_invio(0.2, 0.92)
+        _attesa_invio(0.25, 0.9)
+        if _registrazione_mac():
+            _annulla_registrazione_mac()
+        if _messaggio_ancora_visibile_mac(testo):
+            _invio_mac(True)
+            _attesa_invio(0.25, 0.92)
 
-        _fase_invio("verifica")
-        if _messaggio_uscito_mac(2.2) or _testo_uscito_mac(testo, False):
-            uscito = True
-            break
-        if _campo_ha_questo_messaggio_mac(testo) is False and _verde_mac() is not True:
-            uscito = True
-            break
-
-    if not uscito and _campo_ha_questo_messaggio_mac(testo) is True:
+    _fase_invio("verifica")
+    if _registrazione_mac():
+        _annulla_registrazione_mac()
+        return False
+    if _messaggio_ancora_visibile_mac(testo):
         _ultimo_motivo_invio = (
             "Mac non è riuscito a premere Invia dentro WhatsApp. "
             "Controlla Accessibilità per il programma 10.5."
@@ -2945,46 +2939,41 @@ def _clicca_invia_mac():
 
 
 def _clicca_punto_mac(x, y):
-    """Clic vero del mouse sul Mac, nel punto indicato dello schermo.
+    """Clic sul punto della finestra di WhatsApp.
 
-    Usa gli eventi di sistema (CoreGraphics), gli stessi che genera un mouse
-    fisico: non è un clic simulato da AppleScript.
+    Le coordinate arrivano da System Events, con l'origine in alto a sinistra.
+    Il clic deve usare lo stesso sistema: un evento CoreGraphics costruito da
+    Python sposta il punto e non colpisce il pulsante Invia.
     """
     try:
-        grafica = ctypes.CDLL(
-            "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
-        )
-    except OSError:
+        px = int(round(float(x)))
+        py = int(round(float(y)))
+    except (TypeError, ValueError):
         return False
-
-    class PUNTO(ctypes.Structure):
-        _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
-
-    grafica.CGEventSourceCreate.restype = ctypes.c_void_p
-    grafica.CGEventSourceCreate.argtypes = [ctypes.c_int32]
-    grafica.CGEventCreateMouseEvent.restype = ctypes.c_void_p
-    grafica.CGEventCreateMouseEvent.argtypes = [
-        ctypes.c_void_p, ctypes.c_uint32, PUNTO, ctypes.c_uint32,
-    ]
-    grafica.CGEventPost.restype = None
-    grafica.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
-    grafica.CFRelease.restype = None
-    grafica.CFRelease.argtypes = [ctypes.c_void_p]
-
-    fonte = grafica.CGEventSourceCreate(1)  # stato HID: eventi veri
-    punto = PUNTO(float(x), float(y))
-    for tipo in (5, 1, 2):  # sposta, premi, rilascia
-        evento = grafica.CGEventCreateMouseEvent(fonte, tipo, punto, 0)
-        if not evento:
-            if fonte:
-                grafica.CFRelease(fonte)
-            return False
-        grafica.CGEventPost(0, evento)
-        grafica.CFRelease(evento)
-        time.sleep(0.06)
-    if fonte:
-        grafica.CFRelease(fonte)
-    return True
+    if px < -8000 or py < -8000 or px > 20000 or py > 20000:
+        return False
+    uscita = _osascript(
+        """
+tell application "WhatsApp" to activate
+tell application "System Events"
+    if not (exists process "WhatsApp") then return "no"
+    tell process "WhatsApp"
+__MOSTRA__
+        set frontmost to true
+    end tell
+    delay 0.12
+    click at {__X__, __Y__}
+end tell
+return "ok"
+""".replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()).replace(
+            "__X__", str(px)
+        ).replace("__Y__", str(py)),
+        timeout=6,
+    )
+    if uscita is None and _mac_manca_permesso_controllo():
+        global _ultimo_motivo_invio
+        _ultimo_motivo_invio = "permesso"
+    return uscita == "ok"
 
 
 def _premi_tasto_reale_mac(codice):
@@ -3148,7 +3137,7 @@ end tell
         x, y = (float(parte.strip()) for parte in uscita.split(",", 1))
     except ValueError:
         return None
-    if x < 0 or y < 0:
+    if x < -8000 or y < -8000 or x > 20000 or y > 20000:
         return None
     return (x, y)
 
@@ -3199,7 +3188,7 @@ def _clicca_invia_coordinate_mac():
     rettangolo = _rettangolo_casella_mac()
     if rettangolo is not None:
         x, y, larghezza, altezza = rettangolo
-        x_pulsante = x + larghezza + 22
+        x_pulsante = x + larghezza + 36
         y_pulsante = y + (altezza * 0.5)
         finestra = _rettangolo_finestra_mac()
         if finestra is not None:
@@ -3233,7 +3222,7 @@ end tell
         x, y = (float(parte.strip()) for parte in uscita.split(",", 1))
     except ValueError:
         return False
-    if x < 0 or y < 0:
+    if x < -8000 or y < -8000 or x > 20000 or y > 20000:
         return False
     return _clicca_punto_mac(x, y)
 
