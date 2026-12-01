@@ -47,8 +47,8 @@ def compila(nome, script):
 def prova_sorgente():
     manda = estrai("_manda_subito_mac")
     invia = estrai("_invia_con_tasto_invio_mac")
-    if "key code 36" not in manda:
-        raise SystemExit("L'invio non preme Invio nella casella.")
+    if "click at {px + w - 36, py + h - 32}" not in manda:
+        raise SystemExit("L'invio non clicca il pulsante verde.")
     if "CGEventCreateMouseEvent" in manda:
         raise SystemExit("L'invio usa ancora l'evento mouse di Python.")
     if "_manda_subito_mac()" not in invia:
@@ -60,8 +60,8 @@ def prova_script():
     mostra = script_tra_virgolette(estrai("_blocco_mostra_whatsapp_mac"))
     manda = script_tra_virgolette(estrai("_manda_subito_mac"))
     manda = manda.replace("__MOSTRA__", mostra)
-    if "key code 36" not in manda:
-        raise SystemExit("Lo script non preme Invio.")
+    if "click at {px + w - 36, py + h - 32}" not in manda:
+        raise SystemExit("Lo script non clicca il pulsante verde.")
     compila("manda_subito", manda)
 
     invio = script_tra_virgolette(estrai("_invio_mac"))

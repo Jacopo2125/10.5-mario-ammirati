@@ -2479,15 +2479,15 @@ def _clicca_verde_mac():
 
 
 def _manda_subito_mac():
-    """Il testo è nel campo: un solo comando clicca la casella e preme Invio.
+    """Il testo è nel campo: clicca il pulsante verde in basso a destra.
 
-    È lo stesso gesto di Windows. Non cerca il pulsante verde e non tocca
-    il microfono: Invio, con il cursore nella casella, manda il messaggio.
+    È il cerchio verde con la freccia, a pochi punti dal bordo della finestra.
+    Non si preme Invio e non si tocca il microfono.
     """
     uscita = _osascript(
         """
 tell application "WhatsApp" to activate
-delay 0.3
+delay 0.4
 tell application "System Events"
     if not (exists process "WhatsApp") then return "no"
     tell process "WhatsApp"
@@ -2501,12 +2501,8 @@ __MOSTRA__
         if px < -3000 or py < -3000 then return "no"
         set frontmost to true
     end tell
-    click at {px + (w * 0.62), py + (h * 0.92)}
     delay 0.2
-    tell process "WhatsApp"
-        set frontmost to true
-        key code 36
-    end tell
+    click at {px + w - 36, py + h - 32}
 end tell
 return "ok"
 """.replace("__MOSTRA__", _blocco_mostra_whatsapp_mac()),
