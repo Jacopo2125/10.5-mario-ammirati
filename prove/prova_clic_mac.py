@@ -45,24 +45,35 @@ def compila(nome, script):
 
 
 def prova_sorgente():
-    manda = estrai("_manda_subito_mac")
     invia = estrai("_invia_con_tasto_invio_mac")
-    if "click at {px + w - 36, py + h - 32}" not in manda:
-        raise SystemExit("L'invio non clicca il pulsante verde.")
-    if "CGEventCreateMouseEvent" in manda:
+    tasto = estrai("_premi_tasto_reale_mac")
+    verde = estrai("_premi_pulsante_verde_mac")
+    if "_premi_tasto_reale_mac(36)" not in invia:
+        raise SystemExit("L'invio non preme Invio come su Windows.")
+    if "_premi_pulsante_verde_mac()" not in invia:
+        raise SystemExit("Se Invio non manda, non preme il pulsante verde.")
+    if "CGEventCreateKeyboardEvent" not in tasto:
+        raise SystemExit("Invio non usa il tasto vero di macOS.")
+    if 'AXPress' not in verde:
+        raise SystemExit("Il pulsante verde non viene premuto.")
+    if "CGEventCreateMouseEvent" in invia or "CGEventCreateMouseEvent" in verde:
         raise SystemExit("L'invio usa ancora l'evento mouse di Python.")
-    if "_manda_subito_mac()" not in invia:
-        raise SystemExit("Dopo il testo il programma non manda il messaggio.")
     print("sorgente: ok")
 
 
 def prova_script():
     mostra = script_tra_virgolette(estrai("_blocco_mostra_whatsapp_mac"))
-    manda = script_tra_virgolette(estrai("_manda_subito_mac"))
-    manda = manda.replace("__MOSTRA__", mostra)
-    if "click at {px + w - 36, py + h - 32}" not in manda:
-        raise SystemExit("Lo script non clicca il pulsante verde.")
-    compila("manda_subito", manda)
+    testo = script_tra_virgolette(estrai("_clicca_nel_testo_mac"))
+    testo = testo.replace("__MOSTRA__", mostra)
+    if "click at {px + (w * 0.68), py + h - 36}" not in testo:
+        raise SystemExit("Lo script non clicca dentro la casella.")
+    compila("casella", testo)
+
+    verde = script_tra_virgolette(estrai("_premi_pulsante_verde_mac"))
+    verde = verde.replace("__MOSTRA__", mostra)
+    if "AXPress" not in verde:
+        raise SystemExit("Lo script non preme il pulsante verde.")
+    compila("pulsante_verde", verde)
 
     invio = script_tra_virgolette(estrai("_invio_mac"))
     invio = invio.replace("__MOSTRA__", mostra).replace("__MOD__", "")
@@ -74,13 +85,20 @@ def prova_script():
 
 
 def prova_punto_dentro_finestra():
-    """Finestra 1100x800 in (80, 60): il punto del pulsante resta dentro."""
+    """Finestra 1100x800 in (80, 60): casella e pulsante restano dentro."""
     px, py, larghezza, altezza = 80, 60, 1100, 800
-    x = px + (larghezza * 0.945)
-    y = py + (altezza * 0.935)
+    x = px + (larghezza * 0.68)
+    y = py + altezza - 36
     if not (px < x < px + larghezza and py < y < py + altezza):
-        raise SystemExit(f"Il punto del pulsante esce dalla finestra: {x}, {y}")
-    print(f"punto pulsante: {x:.0f}, {y:.0f}")
+        raise SystemExit(f"Il clic nella casella esce dalla finestra: {x}, {y}")
+    bx = px + larghezza - 50
+    by = py + altezza - 48
+    if not (px < bx < px + larghezza and py < by < py + altezza):
+        raise SystemExit(f"Il punto del pulsante esce dalla finestra: {bx}, {by}")
+    if bx - x < 80:
+        raise SystemExit("Il clic nella casella finisce troppo vicino al pulsante.")
+    print(f"punto casella: {x:.0f}, {y:.0f}")
+    print(f"punto pulsante: {bx:.0f}, {by:.0f}")
 
 
 def prova_evento_python():
