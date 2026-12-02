@@ -32,7 +32,7 @@ on run argv
     set messaggio to item 1 of argv
     set campo to missing value
     tell application "System Events"
-        repeat 40 times
+        repeat 48 times
             if exists process "WhatsApp" then
                 tell process "WhatsApp"
                     if frontmost and (count of windows) > 0 then
@@ -41,6 +41,9 @@ on run argv
                             set candidato to value of attribute "AXFocusedUIElement"
                             if my testoUguale(candidato, messaggio) then set campo to candidato
                         end try
+                        if campo is missing value then
+                            set campo to my trovaBozza(window 1, messaggio)
+                        end if
                         if campo is not missing value then exit repeat
                     end if
                 end tell
@@ -50,11 +53,29 @@ on run argv
         if campo is missing value then return "bozza_non_verificata"
         tell process "WhatsApp"
             if not frontmost then return "bozza_non_verificata"
-            set candidato to value of attribute "AXFocusedUIElement"
-            if not my testoUguale(candidato, messaggio) then return "bozza_non_verificata"
+            if not my testoUguale(campo, messaggio) then return "bozza_non_verificata"
+            set pulsante to my trovaInvio(window 1)
+        end tell
+        if pulsante is missing value then
+            tell process "WhatsApp"
+                try
+                    set value of attribute "AXFocused" of campo to true
+                    set candidato to value of attribute "AXFocusedUIElement"
+                    if not my testoUguale(candidato, messaggio) then return "bozza_non_verificata"
+                on error
+                    return "bozza_non_verificata"
+                end try
+            end tell
+        end if
+        tell process "WhatsApp"
+            if not frontmost then return "bozza_non_verificata"
         end tell
         try
-            key code 36
+            if pulsante is missing value then
+                key code 36
+            else
+                perform action "AXPress" of pulsante
+            end if
             repeat 20 times
                 delay 0.25
                 if (value of campo as text) is "" then return "inviato"
@@ -64,21 +85,59 @@ on run argv
     return "incerto"
 end run
 
-on testoUguale(campo, messaggio)
+on trovaBozza(finestra, messaggio)
     tell application "System Events"
-        set ruolo to role of campo
-        if ruolo is not in {"AXTextArea", "AXTextField"} then return false
-        set bozza to value of campo as text
+        set risultato to missing value
+        repeat with elemento in (entire contents of finestra)
+            if my testoUguale(contents of elemento, messaggio) then
+                if risultato is not missing value then return missing value
+                set risultato to contents of elemento
+            end if
+        end repeat
+        return risultato
     end tell
-    considering case, diacriticals, expansion, hyphens, punctuation and white space
-        return bozza is messaggio
-    end considering
+end trovaBozza
+
+on trovaInvio(finestra)
+    tell application "System Events"
+        set risultato to missing value
+        repeat with elemento in (entire contents of finestra)
+            try
+                if role of elemento is "AXButton" and enabled of elemento then
+                    set nomePulsante to name of elemento
+                    set descrizionePulsante to description of elemento
+                    if nomePulsante is in {"Invia", "Invia messaggio", "Send", "Send message"} or descrizionePulsante is in {"Invia", "Invia messaggio", "Send", "Send message"} then
+                        if exists action "AXPress" of elemento then
+                            if risultato is not missing value then return missing value
+                            set risultato to contents of elemento
+                        end if
+                    end if
+                end if
+            end try
+        end repeat
+        return risultato
+    end tell
+end trovaInvio
+
+on testoUguale(campo, messaggio)
+    try
+        tell application "System Events"
+            set ruolo to role of campo
+            if ruolo is not in {"AXTextArea", "AXTextField"} then return false
+            set bozza to value of campo as text
+        end tell
+        considering case, diacriticals, expansion, hyphens, punctuation and white space
+            return bozza is messaggio
+        end considering
+    on error
+        return false
+    end try
 end testoUguale
 '''
 
 
 def invia(numero, testo, progresso=None, *, aperto):
-    """Apre la chat nell'app e preme Invio solo con la bozza verificata."""
+    """Apre la chat nell'app e invia solo con la bozza verificata."""
     url = "whatsapp://send?" + urlencode({"phone": numero, "text": testo}, quote_via=quote)
     apertura = subprocess.run(
         ["/usr/bin/open", "-b", "net.whatsapp.WhatsApp", url],
