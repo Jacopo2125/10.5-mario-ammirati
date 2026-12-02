@@ -9,8 +9,11 @@ import time
 import unicodedata
 
 from PySide6.QtWidgets import QApplication
+from appuntamenti import whatsapp_mac
 
 _ultimo_motivo_invio = ""
+_whatsapp_mac_aperto = False
+_blocco_coda_mac = None
 _SENTINELLA_APPUNTI = "__10.5_messaggio_in_invio__"
 _lotto_whatsapp = 0
 _lock_lotto_whatsapp = threading.RLock()
@@ -30,6 +33,8 @@ _fondo_cache = None
 
 def _occupa_invio_whatsapp():
     """Segna che un invio è in corso, anche per l'altro programma aperto."""
+    if os.name != "nt":
+        return
     global _invii_whatsapp_aperti, _mutex_invio_whatsapp
     _invii_whatsapp_aperti += 1
     if _invii_whatsapp_aperti > 1:
@@ -89,10 +94,12 @@ def _libera_invio_whatsapp():
 
 def apri_lotto_whatsapp():
     """Più messaggi di fila: WhatsApp resta aperto fino all'ultimo."""
-    global _lotto_whatsapp
+    global _lotto_whatsapp, _blocco_coda_mac
     _lock_lotto_whatsapp.acquire()
     try:
         _lotto_whatsapp += 1
+        if sys.platform == "darwin" and _lotto_whatsapp == 1:
+            _blocco_coda_mac = whatsapp_mac.blocca_coda()
         _occupa_invio_whatsapp()
     except Exception:
         _lotto_whatsapp = max(0, _lotto_whatsapp - 1)
@@ -102,15 +109,25 @@ def apri_lotto_whatsapp():
 
 def chiudi_lotto_whatsapp():
     """Chiude WhatsApp dopo l'ultimo invio del lotto."""
-    global _lotto_whatsapp
+    global _lotto_whatsapp, _whatsapp_mac_aperto, _blocco_coda_mac
     try:
         if _lotto_whatsapp > 0:
             _lotto_whatsapp -= 1
             try:
                 if _lotto_whatsapp == 0:
-                    _termina_sessione_whatsapp_desktop()
+                    if os.name == "nt":
+                        _termina_sessione_whatsapp_desktop()
+                    elif _whatsapp_mac_aperto:
+                        _whatsapp_mac_aperto = False
+                        try:
+                            whatsapp_mac.chiudi()
+                        except (OSError, TimeoutError):
+                            pass
             finally:
                 _libera_invio_whatsapp()
+                if _lotto_whatsapp == 0 and _blocco_coda_mac is not None:
+                    _blocco_coda_mac.close()
+                    _blocco_coda_mac = None
     finally:
         _lock_lotto_whatsapp.release()
 
@@ -123,6 +140,12 @@ def invia_promemoria_whatsapp(telefono, testo, progresso=None):
     if not numero:
         return False
     try:
+        if sys.platform == "darwin":
+            apri_lotto_whatsapp()
+            try:
+                return whatsapp_mac.invia(numero, testo, progresso, aperto=_segna_whatsapp_mac_aperto)
+            finally:
+                chiudi_lotto_whatsapp()
         if _whatsapp_desktop_disponibile():
             return _invia_con_whatsapp_desktop(numero, testo, progresso)
         apri_lotto_whatsapp()
@@ -130,8 +153,17 @@ def invia_promemoria_whatsapp(telefono, testo, progresso=None):
             return _invia_con_whatsapp_web(numero, testo, progresso)
         finally:
             chiudi_lotto_whatsapp()
-    except Exception:
+    except whatsapp_mac.InvioMacIncerto:
+        raise
+    except Exception as errore:
+        if sys.platform == "darwin" and not _ultimo_motivo_invio:
+            _ultimo_motivo_invio = str(errore)
         return False
+
+
+def _segna_whatsapp_mac_aperto():
+    global _whatsapp_mac_aperto
+    _whatsapp_mac_aperto = True
 
 
 
@@ -860,6 +892,8 @@ def _casella_svuotata(hwnd, testo):
 
 def _whatsapp_desktop_disponibile():
     """Vero se su questo computer è installato WhatsApp Desktop."""
+    if os.name != "nt":
+        return False
     import winreg
     chiavi = (
         (winreg.HKEY_CURRENT_USER, r"Software\Classes\whatsapp"),

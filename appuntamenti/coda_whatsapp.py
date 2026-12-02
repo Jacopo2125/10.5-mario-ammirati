@@ -1,8 +1,10 @@
 """Invio seriale e persistente dei messaggi accodati dall'agenda."""
 
 import socket
+import sys
 
 from core import db
+from appuntamenti.whatsapp_mac import InvioMacIncerto
 
 
 def rete_whatsapp_disponibile():
@@ -28,7 +30,7 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
     totale = riepilogo.get("pending", 0)
     if not totale and not riepilogo.get("sending", 0):
         return {"esito": "vuota", "conteggio": 0}
-    if not rete_whatsapp_disponibile():
+    if sys.platform != "darwin" and not rete_whatsapp_disponibile():
         return {"esito": "offline", "conteggio": 0}
     lotto_aperto = False
     try:
@@ -53,6 +55,10 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                 riuscito = invia_promemoria_whatsapp(
                     messaggio["phone"], messaggio["message"], progresso
                 )
+            except InvioMacIncerto as errore:
+                db.whatsapp_outbox_imposta(messaggio["id"], "uncertain", str(errore))
+                gia_provati.add(messaggio["id"])
+                continue
             except Exception as errore:
                 riuscito = False
                 dettaglio = str(errore)

@@ -36,8 +36,7 @@ echo "Uso $($interprete --version)"
 source .venv-mac/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt pyinstaller
-# Il browser di Playwright non entra nell'app: la firma di macOS lo rifiuta.
-# WhatsApp Desktop resta la via principale. Il Web usa Chrome o Edge del Mac.
+# L'invio su macOS usa l'app WhatsApp Desktop installata sul Mac.
 
 python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --name "10.5 Mario Ammirati" \
@@ -50,13 +49,12 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --collect-submodules docx \
     --collect-submodules openpyxl \
     --hidden-import dotenv \
-    --collect-all playwright \
+    --exclude-module playwright \
     main.py
 
 app="dist/10.5 Mario Ammirati.app"
 plist="$app/Contents/Info.plist"
 testo_whatsapp="L'agenda comanda WhatsApp solo per inviare i messaggi degli appuntamenti."
-testo_schermo="L'agenda guarda la finestra di WhatsApp solo per capire se il messaggio è partito."
 
 metti_testo() {
     local chiave="$1"
@@ -70,7 +68,6 @@ metti_testo() {
     fi
 }
 metti_testo NSAppleEventsUsageDescription "$testo_whatsapp"
-metti_testo NSScreenCaptureUsageDescription "$testo_schermo"
 if /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$plist" >/dev/null 2>&1; then
     /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 12.0" "$plist"
 else

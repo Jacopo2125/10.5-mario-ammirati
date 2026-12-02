@@ -152,7 +152,7 @@ class MarioammiratiApp(QMainWindow):
         self._avviso_coda_whatsapp.aggiornato.connect(self._coda_whatsapp_completata)
         self._avviso_coda_whatsapp.collegato.connect(self._collegamento_whatsapp_completato)
         self.btn_coda_whatsapp = QPushButton("WhatsApp: controllo coda…")
-        self.btn_coda_whatsapp.setEnabled(False)
+        self.btn_coda_whatsapp.setEnabled(sys.platform == "darwin")
         self.btn_coda_whatsapp.clicked.connect(self._mostra_coda_whatsapp)
         self.tabs.setCornerWidget(self.btn_coda_whatsapp, Qt.TopRightCorner)
         self.timer_coda_whatsapp = QTimer(self)
@@ -236,14 +236,16 @@ class MarioammiratiApp(QMainWindow):
             self.btn_coda_whatsapp.setToolTip("Apri la coda e scegli Collega WhatsApp Web.")
             self.btn_coda_whatsapp.setEnabled(True)
             return
-        self.btn_coda_whatsapp.setEnabled(False)
+        self.btn_coda_whatsapp.setEnabled(sys.platform == "darwin")
         if "errore" in riepilogo or esito.get("esito") == "errore":
             self.btn_coda_whatsapp.setText("WhatsApp: stato non disponibile")
             self.btn_coda_whatsapp.setToolTip(riepilogo.get("errore") or esito["errore"])
             return
         in_attesa = self._messaggi_whatsapp_in_attesa
         self.btn_coda_whatsapp.setText(f"WhatsApp: {in_attesa} in attesa")
-        self.btn_coda_whatsapp.setToolTip("")
+        self.btn_coda_whatsapp.setToolTip(
+            "Apri la coda per vedere i dettagli degli invii." if sys.platform == "darwin" else ""
+        )
         if not solo_conteggio and self._richiesta_coda_whatsapp:
             QTimer.singleShot(0, self._avvia_coda_whatsapp)
 
@@ -281,7 +283,9 @@ class MarioammiratiApp(QMainWindow):
             self._avvia_coda_whatsapp()
 
     def _mostra_coda_whatsapp(self):
-        if not self._whatsapp_da_collegare or self._collegamento_whatsapp_in_corso:
+        if self._collegamento_whatsapp_in_corso:
+            return
+        if sys.platform != "darwin" and not self._whatsapp_da_collegare:
             return
         try:
             righe = db.whatsapp_outbox_aperti()
@@ -337,9 +341,10 @@ class MarioammiratiApp(QMainWindow):
         chiudi = QPushButton("Chiudi")
         pulsanti.addWidget(riprova)
         pulsanti.addWidget(conferma)
-        collega = QPushButton("Collega WhatsApp Web")
-        collega.clicked.connect(lambda: self._avvia_collegamento_whatsapp(dialogo))
-        pulsanti.addWidget(collega)
+        if sys.platform != "darwin":
+            collega = QPushButton("Collega WhatsApp Web")
+            collega.clicked.connect(lambda: self._avvia_collegamento_whatsapp(dialogo))
+            pulsanti.addWidget(collega)
         pulsanti.addStretch(1)
         pulsanti.addWidget(chiudi)
         layout.addLayout(pulsanti)
