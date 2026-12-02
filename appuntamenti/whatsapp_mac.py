@@ -62,12 +62,10 @@ on run argv
             set cursoreVerificato to false
             if pulsante is missing value then
                 try
-                    set candidato to value of attribute "AXFocusedUIElement"
-                    if not my testoUguale(candidato, messaggio) then
+                    if not (value of attribute "AXFocused" of campo) then
                         set value of attribute "AXFocused" of campo to true
-                        set candidato to value of attribute "AXFocusedUIElement"
                     end if
-                    set cursoreVerificato to my testoUguale(candidato, messaggio)
+                    set cursoreVerificato to value of attribute "AXFocused" of campo
                 end try
                 if not cursoreVerificato then return "invio_non_disponibile"
             end if
@@ -97,10 +95,12 @@ end run
 on trovaBozza(finestra, messaggio)
     tell application "System Events"
         set risultato to missing value
-        repeat with elemento in (entire contents of finestra)
-            if my testoUguale(contents of elemento, messaggio) then
+        set elementi to get entire contents of finestra
+        repeat with riferimento in elementi
+            set elemento to contents of riferimento
+            if my testoUguale(elemento, messaggio) then
                 if risultato is not missing value then return missing value
-                set risultato to contents of elemento
+                set risultato to elemento
             end if
         end repeat
         return risultato
@@ -110,7 +110,8 @@ end trovaBozza
 on trovaInvio(finestra)
     tell application "System Events"
         set risultato to missing value
-        repeat with elemento in (entire contents of finestra)
+        set elementi to get entire contents of finestra
+        repeat with elemento in elementi
             try
                 set elementoUI to contents of elemento
                 if role of elementoUI is "AXButton" and enabled of elementoUI then
