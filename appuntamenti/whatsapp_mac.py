@@ -31,12 +31,14 @@ _INVIA = r'''
 on run argv
     set messaggio to item 1 of argv
     set campo to missing value
+    set finestraRaggiunta to false
     tell application "System Events"
         repeat 48 times
             if exists (first application process whose bundle identifier is "net.whatsapp.WhatsApp") then
                 set whatsapp to first application process whose bundle identifier is "net.whatsapp.WhatsApp"
                 tell whatsapp
                     if frontmost and (count of windows) > 0 then
+                        set finestraRaggiunta to true
                         set campo to missing value
                         try
                             set candidato to value of attribute "AXFocusedUIElement"
@@ -51,6 +53,7 @@ on run argv
             end if
             delay 0.25
         end repeat
+        if not finestraRaggiunta then return "whatsapp_non_in_primo_piano"
         if campo is missing value then return "bozza_non_verificata"
         tell whatsapp
             if not frontmost then return "bozza_non_verificata"
@@ -77,11 +80,16 @@ on run argv
             else
                 perform action "AXPress" of pulsante
             end if
-            repeat 20 times
-                delay 0.25
-                if (value of campo as text) is "" then return "inviato"
-            end repeat
+        on error number codice
+            if codice is in {-1743, -1719, -25211} then error number codice
+            return "comando_non_confermato"
         end try
+        repeat 20 times
+            delay 0.25
+            try
+                if (value of campo as text) is "" then return "inviato"
+            end try
+        end repeat
     end tell
     return "incerto"
 end run
@@ -175,10 +183,14 @@ def invia(numero, testo, progresso=None, *, aperto):
             raise RuntimeError("macOS non ha eseguito il comando di invio. " + esito.stderr.strip())
     if stato == "accessibilita_negata":
         raise RuntimeError("In Privacy e sicurezza > Accessibilità, abilita l'agenda e riaprila.")
+    if stato == "whatsapp_non_in_primo_piano":
+        raise RuntimeError("WhatsApp Desktop non era in primo piano con una finestra aperta durante l'invio.")
     if stato == "bozza_non_verificata":
         raise RuntimeError("La casella di WhatsApp Desktop non ha restituito il testo atteso. Verifica la bozza nella chat.")
     if stato == "invio_non_disponibile":
         raise RuntimeError("La bozza è pronta, ma macOS non ha attivato il cursore né trovato il pulsante Invia.")
+    if stato == "comando_non_confermato":
+        raise InvioMacIncerto("macOS ha restituito un errore durante il comando Invia. Controlla la chat.")
     if stato != "inviato":
         raise InvioMacIncerto("WhatsApp non ha confermato l'invio. Controlla la chat.")
     if progresso:
