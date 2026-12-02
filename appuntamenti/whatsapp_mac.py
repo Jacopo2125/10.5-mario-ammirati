@@ -144,7 +144,7 @@ on testoUguale(campo, messaggio)
             if ruolo is not in {"AXTextArea", "AXTextField"} then return false
             set bozza to value of campo as text
         end tell
-        considering case, diacriticals, expansion, hyphens, punctuation and white space
+        considering case
             return bozza is messaggio
         end considering
     on error

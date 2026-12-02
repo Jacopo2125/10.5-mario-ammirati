@@ -31,6 +31,22 @@ if [[ -z "$interprete" ]]; then
 fi
 
 echo "Uso $($interprete --version)"
+"$interprete" - <<'PY'
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from appuntamenti.whatsapp_mac import _INVIA
+
+with TemporaryDirectory() as cartella:
+    sorgente = Path(cartella) / "invio_whatsapp.applescript"
+    sorgente.write_text(_INVIA, encoding="utf-8")
+    subprocess.run(
+        ["/usr/bin/osacompile", "-o", str(sorgente.with_suffix(".scpt")), str(sorgente)],
+        check=True,
+    )
+PY
+
 "$interprete" -m venv .venv-mac
 # shellcheck disable=SC1091
 source .venv-mac/bin/activate
