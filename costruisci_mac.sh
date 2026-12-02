@@ -65,6 +65,7 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --collect-submodules docx \
     --collect-submodules openpyxl \
     --hidden-import dotenv \
+    --hidden-import Quartz \
     --exclude-module playwright \
     main.py
 

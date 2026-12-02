@@ -13,11 +13,13 @@ import traceback
 from datetime import datetime, timedelta
 
 NOME_MUTEX = "Local\\Promemoria105MarioAmmirati"
+ETICHETTA_AVVIO_MAC = "it.diecipunto5.agenda.promemoria"
 ATTESA_CICLO_MS = 30_000
 PRIMO_CONTROLLO_MS = 5_000
 PAUSA_RIPROVA = timedelta(minutes=10)
 
 _mutex = None
+_blocco_istanza = None
 _invio_in_corso = False
 _prossimo_tentativo = {}
 _gia_segnati = set()
@@ -67,7 +69,10 @@ def va_inviato(inizio, adesso, base=None):
 
 
 def _cartella_dati():
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    if sys.platform == "darwin":
+        base = os.path.join(os.path.expanduser("~"), "Library", "Application Support")
+    else:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     percorso = os.path.join(base, "10.5 Mario Ammirati")
     os.makedirs(percorso, exist_ok=True)
     return percorso
@@ -141,6 +146,10 @@ def _comando():
         cartella = os.path.dirname(os.path.abspath(sys.executable))
         return [sys.executable, "--promemoria-automatico"], cartella
 
+    if sys.platform == "darwin":
+        script = os.path.join(_cartella_progetto(), "main.py")
+        return [sys.executable, script, "--promemoria-automatico"], _cartella_progetto()
+
     interprete = sys.executable
     pythonw = os.path.join(os.path.dirname(interprete), "pythonw.exe")
     if os.path.isfile(pythonw):
@@ -151,7 +160,24 @@ def _comando():
 
 def _acquisisci_istanza():
     """Una sola copia del servizio. La seconda si chiude subito."""
-    global _mutex
+    global _mutex, _blocco_istanza
+    if sys.platform == "darwin":
+        import fcntl
+
+        percorso = os.path.join(_cartella_dati(), "promemoria.lock")
+        blocco = open(percorso, "a+", encoding="utf-8")
+        try:
+            fcntl.flock(blocco, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            blocco.close()
+            return False
+        blocco.seek(0)
+        blocco.truncate()
+        blocco.write(str(os.getpid()))
+        blocco.flush()
+        _blocco_istanza = blocco
+        return True
+
     import ctypes
 
     kernel32 = ctypes.windll.kernel32
@@ -164,6 +190,20 @@ def _acquisisci_istanza():
 
 
 def _gia_in_esecuzione():
+    if sys.platform == "darwin":
+        import fcntl
+
+        percorso = os.path.join(_cartella_dati(), "promemoria.lock")
+        if not os.path.isfile(percorso):
+            return False
+        with open(percorso, "a+", encoding="utf-8") as blocco:
+            try:
+                fcntl.flock(blocco, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return True
+            fcntl.flock(blocco, fcntl.LOCK_UN)
+        return False
+
     import ctypes
 
     kernel32 = ctypes.windll.kernel32
@@ -213,13 +253,87 @@ $lnk.Save()
         raise RuntimeError("Collegamento di avvio non creato")
 
 
+def _registra_avvio_mac(comando, cartella):
+    """LaunchAgent: il servizio parte all'accesso anche con l'agenda chiusa."""
+    import plistlib
+
+    percorso_app = os.path.abspath(sys.executable)
+    if getattr(sys, "frozen", False) and (
+        "/AppTranslocation/" in percorso_app or percorso_app.startswith("/Volumes/")
+    ):
+        _log("Installa l'agenda in Applicazioni: da qui il promemoria non può partire all'accesso.")
+        return
+
+    agenti = os.path.join(os.path.expanduser("~"), "Library", "LaunchAgents")
+    os.makedirs(agenti, exist_ok=True)
+    percorso = os.path.join(agenti, f"{ETICHETTA_AVVIO_MAC}.plist")
+    contenuto = {
+        "Label": ETICHETTA_AVVIO_MAC,
+        "ProgramArguments": comando,
+        "WorkingDirectory": cartella,
+        "RunAtLoad": True,
+        "KeepAlive": {"SuccessfulExit": False},
+        "ThrottleInterval": 30,
+        "LimitLoadToSessionType": "Aqua",
+        "ProcessType": "Background",
+    }
+    dati = plistlib.dumps(contenuto)
+    cambiato = True
+    if os.path.isfile(percorso):
+        try:
+            with open(percorso, "rb") as handle:
+                cambiato = handle.read() != dati
+        except OSError:
+            cambiato = True
+    if cambiato:
+        with open(percorso, "wb") as handle:
+            handle.write(dati)
+
+    dominio = f"gui/{os.getuid()}"
+    servizio = f"{dominio}/{ETICHETTA_AVVIO_MAC}"
+
+    def launchctl(*argomenti):
+        return subprocess.run(
+            ["/bin/launchctl", *argomenti],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+            check=False,
+        )
+
+    caricato = launchctl("print", servizio).returncode == 0
+    if caricato and not cambiato:
+        return
+    if caricato:
+        launchctl("bootout", servizio)
+    if launchctl("bootstrap", dominio, percorso).returncode != 0:
+        # Mac più vecchi: il comando classico fa la stessa cosa.
+        if launchctl("load", "-w", percorso).returncode != 0:
+            raise RuntimeError("LaunchAgent del promemoria non caricato")
+
+
 def _registra_avvio():
     comando, cartella = _comando()
+    if sys.platform == "darwin":
+        _registra_avvio_mac(comando, cartella)
+        return
     _registra_avvio_windows(comando, cartella)
 
 
 def _avvia_processo():
     comando, cartella = _comando()
+    if sys.platform == "darwin":
+        subprocess.Popen(
+            comando,
+            cwd=cartella,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            start_new_session=True,
+        )
+        return
     kwargs = dict(
         args=comando,
         cwd=cartella,
@@ -328,6 +442,20 @@ def _invia_coda_promemoria():
 
 def _sessione_bloccata():
     """Vero se il computer è sulla schermata della password."""
+    if sys.platform == "darwin":
+        try:
+            from Quartz import CGSessionCopyCurrentDictionary
+        except Exception:
+            # Senza Quartz si tenta comunque: un errore riporta il messaggio in coda.
+            return False
+        try:
+            sessione = CGSessionCopyCurrentDictionary()
+        except Exception:
+            return False
+        if not sessione:
+            return True
+        return bool(sessione.get("CGSSessionScreenIsLocked", False))
+
     import ctypes
 
     user32 = ctypes.windll.user32
@@ -452,6 +580,20 @@ def _guarda_sblocco():
         _controlla()
 
 
+def _nascondi_icona_dock_mac():
+    """Il servizio non deve comparire nel Dock come una seconda agenda."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+
+        NSApplication.sharedApplication().setActivationPolicy_(
+            NSApplicationActivationPolicyAccessory
+        )
+    except Exception:
+        pass
+
+
 def esegui():
     """Controlla gli appuntamenti e manda i promemoria quando è il momento."""
     if not _acquisisci_istanza():
@@ -464,6 +606,7 @@ def esegui():
 
     app = QApplication.instance() or QApplication([sys.argv[0]])
     app.setQuitOnLastWindowClosed(False)
+    _nascondi_icona_dock_mac()
     timer = QTimer()
     timer.timeout.connect(_controlla)
     timer.start(ATTESA_CICLO_MS)

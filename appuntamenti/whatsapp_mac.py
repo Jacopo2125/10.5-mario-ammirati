@@ -9,6 +9,58 @@ class InvioMacIncerto(RuntimeError):
     """Il comando di invio può essere partito senza conferma."""
 
 
+_permessi_mac_pronti = False
+
+
+def _verifica_permessi_mac():
+    """Controlla Automazione e Accessibilità prima di aprire WhatsApp.
+
+    Senza permessi l'invio non può funzionare: meglio dirlo subito, senza
+    lasciare una chat aperta e una bozza a metà.
+    """
+    global _permessi_mac_pronti
+    if _permessi_mac_pronti:
+        return
+    try:
+        automazione = subprocess.run(
+            ["/usr/bin/osascript", "-e", 'tell application "System Events" to get name of first process'],
+            capture_output=True, encoding="utf-8", timeout=60,
+        )
+    except subprocess.TimeoutExpired as errore:
+        raise RuntimeError(
+            "macOS non ha risposto alla richiesta di Automazione. "
+            "Controlla Privacy e sicurezza > Automazione e riprova."
+        ) from errore
+    if automazione.returncode:
+        if "-1743" in (automazione.stderr or ""):
+            raise RuntimeError(
+                "In Privacy e sicurezza > Automazione, consenti all'agenda di controllare System Events."
+            )
+        raise RuntimeError(
+            "macOS non ha eseguito il controllo dei permessi. "
+            + (automazione.stderr or "").strip()
+        )
+    try:
+        accessibilita = subprocess.run(
+            [
+                "/usr/bin/osascript", "-e",
+                'tell application "System Events" to tell process "Finder" to get count of windows',
+            ],
+            capture_output=True, encoding="utf-8", timeout=30,
+        )
+    except subprocess.TimeoutExpired as errore:
+        raise RuntimeError(
+            "macOS non ha risposto alla richiesta di Accessibilità. "
+            "Controlla Privacy e sicurezza > Accessibilità e riprova."
+        ) from errore
+    if accessibilita.returncode:
+        dettaglio = accessibilita.stderr or ""
+        if "-1719" in dettaglio or "-25211" in dettaglio:
+            raise RuntimeError("In Privacy e sicurezza > Accessibilità, abilita l'agenda e riaprila.")
+        raise RuntimeError("macOS non ha eseguito il controllo dell'Accessibilità. " + dettaglio.strip())
+    _permessi_mac_pronti = True
+
+
 def blocca_coda():
     """Impedisce a due istanze dell'agenda di usare WhatsApp insieme."""
     import fcntl
@@ -157,6 +209,7 @@ end testoUguale
 
 def invia(numero, testo, progresso=None, *, aperto):
     """Apre la chat nell'app e invia solo con la bozza verificata."""
+    _verifica_permessi_mac()
     url = "whatsapp://send?" + urlencode({"phone": numero, "text": testo}, quote_via=quote)
     apertura = subprocess.run(
         ["/usr/bin/open", "-b", "net.whatsapp.WhatsApp", url],

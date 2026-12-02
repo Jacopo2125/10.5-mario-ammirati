@@ -90,7 +90,7 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                     dettaglio = "WhatsApp non ha confermato l'invio."
             db.whatsapp_outbox_imposta(messaggio["id"], "pending", dettaglio)
             if sys.platform == "darwin":
-                return {"esito": "in_attesa", "conteggio": inviati}
+                return {"esito": "in_attesa", "conteggio": inviati, "errore": dettaglio}
             gia_provati.add(messaggio["id"])
             continue
 
