@@ -1,0 +1,26 @@
+name: Prova clic macOS
+
+on:
+  push:
+    branches: [prova-invio-mac]
+  workflow_dispatch:
+
+jobs:
+  prova:
+    runs-on: macos-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Sistema
+        run: sw_vers && uname -m
+
+      - name: Prova il clic di Invio
+        run: python3 prove/prova_clic_mac.py

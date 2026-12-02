@@ -1,0 +1,9 @@
+PySide6==6.11.1
+comtypes==1.5.0; sys_platform == "win32"
+pyobjc-framework-Cocoa; sys_platform == "darwin"
+mysql-connector-python==26.7.0
+python-dotenv
+pdfplumber
+python-docx
+openpyxl
+playwright
