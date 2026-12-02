@@ -57,8 +57,7 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                 )
             except InvioMacIncerto as errore:
                 db.whatsapp_outbox_imposta(messaggio["id"], "uncertain", str(errore))
-                gia_provati.add(messaggio["id"])
-                continue
+                return {"esito": "da_verificare", "conteggio": inviati}
             except Exception as errore:
                 riuscito = False
                 dettaglio = str(errore)
@@ -90,6 +89,8 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
                 except Exception:
                     dettaglio = "WhatsApp non ha confermato l'invio."
             db.whatsapp_outbox_imposta(messaggio["id"], "pending", dettaglio)
+            if sys.platform == "darwin":
+                return {"esito": "in_attesa", "conteggio": inviati}
             gia_provati.add(messaggio["id"])
             continue
 

@@ -134,7 +134,7 @@ def chiudi_lotto_whatsapp():
 
 def invia_promemoria_whatsapp(telefono, testo, progresso=None):
     """Preferisce WhatsApp Desktop e usa Web se Desktop non è installato."""
-    global _ultimo_motivo_invio
+    global _ultimo_motivo_invio, _whatsapp_mac_aperto
     _ultimo_motivo_invio = ""
     numero = _numero_whatsapp(telefono)
     if not numero:
@@ -144,6 +144,10 @@ def invia_promemoria_whatsapp(telefono, testo, progresso=None):
             apri_lotto_whatsapp()
             try:
                 return whatsapp_mac.invia(numero, testo, progresso, aperto=_segna_whatsapp_mac_aperto)
+            except Exception:
+                # Lascia visibili la chat e la bozza quando l'invio non è confermato.
+                _whatsapp_mac_aperto = False
+                raise
             finally:
                 chiudi_lotto_whatsapp()
         if _whatsapp_desktop_disponibile():
