@@ -189,7 +189,7 @@ class MarioammiratiApp(QMainWindow):
         ):
             return
         if self._whatsapp_da_collegare:
-            from appuntamenti.nuovo_appuntamento import _whatsapp_desktop_disponibile
+            from appuntamenti.invio_whatsapp import _whatsapp_desktop_disponibile
 
             if not _whatsapp_desktop_disponibile():
                 return
@@ -259,7 +259,7 @@ class MarioammiratiApp(QMainWindow):
 
         def lavoro():
             try:
-                from appuntamenti.nuovo_appuntamento import collega_whatsapp_web
+                from appuntamenti.invio_whatsapp import collega_whatsapp_web
                 collega_whatsapp_web()
             except Exception as errore:
                 self._avviso_coda_whatsapp.collegato.emit(str(errore))
@@ -304,7 +304,12 @@ class MarioammiratiApp(QMainWindow):
             "uncertain": "Da verificare",
             "failed": "Non confermato",
         }
-        nomi_azione = {"nuovo": "Nuovo appuntamento", "modifica": "Modifica", "eliminazione": "Eliminazione"}
+        nomi_azione = {
+            "nuovo": "Nuovo appuntamento",
+            "modifica": "Modifica",
+            "eliminazione": "Eliminazione",
+            "promemoria": "Promemoria",
+        }
         for riga in righe:
             stato = str(riga.get("status") or "")
             creato = riga.get("created_at")

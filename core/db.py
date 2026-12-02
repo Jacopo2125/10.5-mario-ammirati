@@ -320,14 +320,54 @@ def _accoda_messaggio_whatsapp(cursor, app_id, azione, telefono, testo):
     )
 
 
-def _whatsapp_outbox_recupera_sospesi(cursor):
-    """Un invio lasciato a metà da un programma già chiuso non blocca i messaggi dopo.
-
-    Quello interrotto resta da verificare, così non parte due volte.
-    """
+def _togli_promemoria_in_coda(cursor, app_id):
+    """Un promemoria non ancora partito non deve restare se l'appuntamento cambia o sparisce."""
     cursor.execute(
-        "UPDATE whatsapp_outbox SET status = 'uncertain', "
-        "last_error = 'Invio interrotto o programma chiuso; verificare WhatsApp.', "
+        "DELETE FROM whatsapp_outbox "
+        "WHERE appointment_id = %s AND `action` = 'promemoria' AND status <> 'sending'",
+        (int(app_id),),
+    )
+
+
+def accoda_promemoria_whatsapp(app_id, telefono, testo):
+    """Salva il promemoria in coda, una sola volta, finché non viene inviato."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT id FROM whatsapp_outbox "
+            "WHERE appointment_id = %s AND `action` = 'promemoria' LIMIT 1",
+            (int(app_id),),
+        )
+        if cursor.fetchone():
+            return False
+        _accoda_messaggio_whatsapp(cursor, int(app_id), "promemoria", telefono, testo)
+        conn.commit()
+        return True
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def promemoria_in_coda():
+    """Vero se c'è almeno un promemoria salvato e non ancora inviato."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT 1 FROM whatsapp_outbox WHERE `action` = 'promemoria' LIMIT 1"
+        )
+        return cursor.fetchone() is not None
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def _whatsapp_outbox_recupera_sospesi(cursor):
+    """Un invio lasciato a metà da un programma già chiuso torna in attesa."""
+    cursor.execute(
+        "UPDATE whatsapp_outbox SET status = 'pending', "
+        "last_error = 'Invio interrotto: rimesso in attesa.', "
         "sending_started_at = NULL "
         "WHERE status = 'sending' "
         "AND sending_started_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)"
@@ -335,13 +375,13 @@ def _whatsapp_outbox_recupera_sospesi(cursor):
 
 
 def whatsapp_outbox_sblocca_interrotti():
-    """Chiamata solo quando nessun invio è in corso: libera subito la coda."""
+    """Chiamata solo quando nessun invio è in corso: li rimette in attesa."""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "UPDATE whatsapp_outbox SET status = 'uncertain', "
-            "last_error = 'Invio interrotto o programma chiuso; verificare WhatsApp.', "
+            "UPDATE whatsapp_outbox SET status = 'pending', "
+            "last_error = 'Invio interrotto: rimesso in attesa.', "
             "sending_started_at = NULL WHERE status = 'sending'"
         )
         conn.commit()
@@ -350,29 +390,50 @@ def whatsapp_outbox_sblocca_interrotti():
         conn.close()
 
 
-def whatsapp_outbox_prossimo():
-    """Riserva il più vecchio messaggio in attesa; un solo invio per volta.
+def whatsapp_outbox_rimetti_in_attesa():
+    """Gli invii non confermati tornano in attesa, senza il pulsante."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "UPDATE whatsapp_outbox SET status = 'pending', sending_started_at = NULL "
+            "WHERE status IN ('uncertain', 'failed')"
+        )
+        conn.commit()
+    finally:
+        cursor.close()
+        conn.close()
 
-    Un messaggio già «Da verificare» o «Non confermato» resta fermo per il
-    controllo manuale, ma non trattiene quelli accodati dopo.
-    """
+
+def whatsapp_outbox_prossimo(escludi=()):
+    """Riserva il più vecchio messaggio in attesa; un solo invio per volta."""
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
         conn.start_transaction()
-        cursor.execute("""
+        esclusi = [int(voce) for voce in escludi]
+        filtro = ""
+        parametri = []
+        if esclusi:
+            filtro = " AND o.id NOT IN (" + ", ".join(["%s"] * len(esclusi)) + ")"
+            parametri = esclusi
+        cursor.execute(
+            f"""
             SELECT o.id, o.appointment_id, o.`action`, o.phone, o.message
             FROM whatsapp_outbox AS o
-            WHERE o.status = 'pending'
+            WHERE o.status = 'pending'{filtro}
               AND NOT EXISTS (
                   SELECT 1 FROM whatsapp_outbox AS precedente
                   WHERE precedente.id < o.id
                     AND precedente.status IN ('pending', 'sending')
+                    {"AND precedente.id NOT IN (" + ", ".join(["%s"] * len(esclusi)) + ")" if esclusi else ""}
               )
             ORDER BY o.id
             LIMIT 1
             FOR UPDATE
-        """)
+            """,
+            parametri + parametri,
+        )
         messaggio = cursor.fetchone()
         if messaggio is None:
             conn.commit()
@@ -587,6 +648,8 @@ def update_appuntamento(
                 """,
                 (cliente, telefono, data, ora, note, operatore, int(app_id)),
             )
+        if spostato:
+            _togli_promemoria_in_coda(cursor, app_id)
         if riga and messaggio_whatsapp:
             _accoda_messaggio_whatsapp(
                 cursor, int(app_id), "modifica", telefono, messaggio_whatsapp
@@ -616,6 +679,7 @@ def delete_appuntamento(app_id, telefono_whatsapp=None, messaggio_whatsapp=None)
             _accoda_messaggio_whatsapp(
                 cursor, int(app_id), "eliminazione", telefono_whatsapp or "", messaggio_whatsapp
             )
+        _togli_promemoria_in_coda(cursor, app_id)
         cursor.execute("DELETE FROM appuntamenti WHERE id = %s", (app_id,))
         conn.commit()
     finally:

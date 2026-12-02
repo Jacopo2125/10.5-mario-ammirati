@@ -6,7 +6,6 @@ Se è stato inserito quando mancava meno di 24 ore, resta solo la conferma.
 Se il computer era spento, parte appena si riaccende, purché l'appuntamento non sia già iniziato.
 """
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -14,13 +13,11 @@ import traceback
 from datetime import datetime, timedelta
 
 NOME_MUTEX = "Local\\Promemoria105MarioAmmirati"
-NOME_SERVIZIO = "it.diecipunto5.promemoria"
 ATTESA_CICLO_MS = 30_000
 PRIMO_CONTROLLO_MS = 5_000
 PAUSA_RIPROVA = timedelta(minutes=10)
 
 _mutex = None
-_lock_file = None
 _invio_in_corso = False
 _prossimo_tentativo = {}
 _gia_segnati = set()
@@ -70,12 +67,7 @@ def va_inviato(inizio, adesso, base=None):
 
 
 def _cartella_dati():
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    elif sys.platform == "darwin":
-        base = os.path.expanduser("~/Library/Application Support")
-    else:
-        base = os.path.expanduser("~/.local/share")
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     percorso = os.path.join(base, "10.5 Mario Ammirati")
     os.makedirs(percorso, exist_ok=True)
     return percorso
@@ -150,71 +142,39 @@ def _comando():
         return [sys.executable, "--promemoria-automatico"], cartella
 
     interprete = sys.executable
-    if os.name == "nt":
-        pythonw = os.path.join(os.path.dirname(interprete), "pythonw.exe")
-        if os.path.isfile(pythonw):
-            interprete = pythonw
+    pythonw = os.path.join(os.path.dirname(interprete), "pythonw.exe")
+    if os.path.isfile(pythonw):
+        interprete = pythonw
     script = os.path.join(_cartella_progetto(), "main.py")
     return [interprete, script, "--promemoria-automatico"], _cartella_progetto()
 
 
 def _acquisisci_istanza():
     """Una sola copia del servizio. La seconda si chiude subito."""
-    global _mutex, _lock_file
-    if os.name == "nt":
-        import ctypes
+    global _mutex
+    import ctypes
 
-        kernel32 = ctypes.windll.kernel32
-        kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
-        kernel32.CreateMutexW.restype = ctypes.c_void_p
-        kernel32.GetLastError.restype = ctypes.c_ulong
-        kernel32.SetLastError(0)
-        _mutex = kernel32.CreateMutexW(None, False, NOME_MUTEX)
-        return bool(_mutex) and kernel32.GetLastError() != 183
-
-    import fcntl
-
-    _lock_file = open(os.path.join(_cartella_dati(), "promemoria.lock"), "a+")
-    try:
-        fcntl.flock(_lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    _lock_file.seek(0)
-    _lock_file.truncate()
-    _lock_file.write(str(os.getpid()))
-    _lock_file.flush()
-    return True
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.GetLastError.restype = ctypes.c_ulong
+    kernel32.SetLastError(0)
+    _mutex = kernel32.CreateMutexW(None, False, NOME_MUTEX)
+    return bool(_mutex) and kernel32.GetLastError() != 183
 
 
 def _gia_in_esecuzione():
-    if os.name == "nt":
-        import ctypes
+    import ctypes
 
-        kernel32 = ctypes.windll.kernel32
-        kernel32.OpenMutexW.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_wchar_p]
-        kernel32.OpenMutexW.restype = ctypes.c_void_p
-        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
-        handle = kernel32.OpenMutexW(0x00100000, False, NOME_MUTEX)
-        if not handle:
-            return False
-        kernel32.CloseHandle(handle)
-        return True
-
-    import fcntl
-
-    percorso = os.path.join(_cartella_dati(), "promemoria.lock")
-    if not os.path.isfile(percorso):
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenMutexW.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenMutexW(0x00100000, False, NOME_MUTEX)
+    if not handle:
         return False
-    try:
-        with open(percorso, "a+") as handle:
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return True
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    except OSError:
-        return False
-    return False
+    kernel32.CloseHandle(handle)
+    return True
 
 
 def _registra_avvio_windows(comando, cartella):
@@ -253,82 +213,9 @@ $lnk.Save()
         raise RuntimeError("Collegamento di avvio non creato")
 
 
-def _xml(testo):
-    return (
-        str(testo)
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-    )
-
-
-def _plist_mac():
-    return os.path.expanduser(f"~/Library/LaunchAgents/{NOME_SERVIZIO}.plist")
-
-
-def _registra_avvio_mac(comando, cartella):
-    """Come il collegamento di Windows: all'accesso il promemoria parte da solo."""
-    cartella_agenti = os.path.expanduser("~/Library/LaunchAgents")
-    os.makedirs(cartella_agenti, exist_ok=True)
-    argomenti = "\n".join(f"        <string>{_xml(pezzo)}</string>" for pezzo in comando)
-    log = os.path.join(_cartella_dati(), "promemoria.log")
-    contenuto = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>{NOME_SERVIZIO}</string>
-    <key>ProgramArguments</key>
-    <array>
-{argomenti}
-    </array>
-    <key>WorkingDirectory</key>
-    <string>{_xml(cartella)}</string>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>LimitLoadToSessionType</key>
-    <string>Aqua</string>
-    <key>ProcessType</key>
-    <string>Interactive</string>
-    <key>StandardOutPath</key>
-    <string>{_xml(log)}</string>
-    <key>StandardErrorPath</key>
-    <string>{_xml(log)}</string>
-</dict>
-</plist>
-"""
-    with open(_plist_mac(), "w", encoding="utf-8") as handle:
-        handle.write(contenuto)
-
-
-def _launchctl(argomenti, registra=True):
-    stato = subprocess.run(
-        ["launchctl", *argomenti],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
-    )
-    if registra and stato.returncode != 0:
-        dettaglio = (stato.stderr or stato.stdout or "").strip()
-        _log(f"launchctl {' '.join(argomenti)}: {dettaglio or stato.returncode}")
-    return stato.returncode == 0
-
-
-def _servizio_mac_caricato():
-    """Vero se il promemoria è già registrato, col comando nuovo o con quello vecchio."""
-    if _launchctl(["print", f"gui/{os.getuid()}/{NOME_SERVIZIO}"], registra=False):
-        return True
-    return _launchctl(["list", NOME_SERVIZIO], registra=False)
-
-
 def _registra_avvio():
     comando, cartella = _comando()
-    if os.name == "nt":
-        _registra_avvio_windows(comando, cartella)
-    elif sys.platform == "darwin":
-        _registra_avvio_mac(comando, cartella)
+    _registra_avvio_windows(comando, cartella)
 
 
 def _avvia_processo():
@@ -341,46 +228,11 @@ def _avvia_processo():
         stderr=subprocess.DEVNULL,
         close_fds=True,
     )
-    if os.name == "nt":
-        staccato = 0x00000008 | 0x00000200
-        try:
-            subprocess.Popen(creationflags=staccato | 0x01000000, **kwargs)
-        except OSError:
-            subprocess.Popen(creationflags=staccato, **kwargs)
-        return
-    if sys.platform == "darwin":
-        _avvia_processo_mac()
-        return
-    subprocess.Popen(start_new_session=True, **kwargs)
-
-
-def _avvia_processo_mac():
-    """Lo avvia launchd, non la finestra del programma: chiuderla non lo ferma.
-
-    Dal Mac 10.11 in poi si usa bootstrap. Sui Mac più vecchi resta load,
-    che quelle versioni conoscono ancora.
-    """
-    from core.sistema import macos_almeno, versione_macos
-
-    comando, cartella = _comando()
-    _registra_avvio_mac(comando, cartella)
-    dominio = f"gui/{os.getuid()}"
-    etichetta = f"{dominio}/{NOME_SERVIZIO}"
-    plist = _plist_mac()
-    recente = macos_almeno(10, 11) or not versione_macos()
-    if _servizio_mac_caricato():
-        if recente:
-            _launchctl(["bootout", etichetta], registra=False)
-        _launchctl(["unload", "-w", plist], registra=False)
-    if recente and _launchctl(["bootstrap", dominio, plist]):
-        _launchctl(["enable", etichetta], registra=False)
-    else:
-        _launchctl(["load", "-w", plist])
-    if _gia_in_esecuzione():
-        return
-    if recente and _launchctl(["kickstart", etichetta], registra=False):
-        return
-    _launchctl(["start", NOME_SERVIZIO], registra=False)
+    staccato = 0x00000008 | 0x00000200
+    try:
+        subprocess.Popen(creationflags=staccato | 0x01000000, **kwargs)
+    except OSError:
+        subprocess.Popen(creationflags=staccato, **kwargs)
 
 
 def assicura_servizio():
@@ -432,18 +284,14 @@ def _segna(app_id, chiave):
         return False
 
 
-def _invia_lotto(pronti):
+def _accoda_pronti(pronti):
+    """Mette in coda i promemoria arrivati. Non li invia: ci pensa la coda dei messaggi."""
     from PySide6.QtCore import QDate
 
-    from appuntamenti.nuovo_appuntamento import (
-        _numero_whatsapp,
-        apri_lotto_whatsapp,
-        chiudi_lotto_whatsapp,
-        invia_promemoria_whatsapp,
-        testo_promemoria_whatsapp,
-    )
+    from appuntamenti.invio_whatsapp import _numero_whatsapp
+    from appuntamenti.nuovo_appuntamento import testo_promemoria_whatsapp
+    from core import db
 
-    da_fare = []
     for app, inizio in pronti:
         app_id = app.get("id")
         if not _numero_whatsapp(app.get("telefono")):
@@ -452,82 +300,61 @@ def _invia_lotto(pronti):
                 cliente = str(app.get("cliente") or "Cliente")
                 _log(f"Numero mancante per {cliente} ({inizio:%d/%m %H:%M})")
             continue
-        da_fare.append((app, inizio))
-    if not da_fare:
-        return
+        if not _slot_invariato(app_id, inizio):
+            continue
+        cliente = str(app.get("cliente") or "Cliente")
+        operatore = str(app.get("operatore") or "Mario")
+        data_q = QDate(inizio.year, inizio.month, inizio.day)
+        testo = testo_promemoria_whatsapp(
+            cliente,
+            inizio.strftime("%H:%M"),
+            data_q,
+            operatore,
+            promemoria=True,
+        )
+        if db.accoda_promemoria_whatsapp(app_id, app.get("telefono"), testo):
+            _log(f"Promemoria di {cliente} salvato in coda per il {inizio:%d/%m alle %H:%M}")
 
-    apri_lotto_whatsapp()
+
+def _invia_coda_promemoria():
+    """Manda i promemoria in attesa con la stessa coda di aggiungi, modifica ed elimina."""
+    from appuntamenti.coda_whatsapp import invia_messaggi_in_coda
+
     try:
-        for app, inizio in da_fare:
-            app_id = app.get("id")
-            cliente = str(app.get("cliente") or "Cliente")
-            operatore = str(app.get("operatore") or "Mario")
-            data_q = QDate(inizio.year, inizio.month, inizio.day)
-            testo = testo_promemoria_whatsapp(
-                cliente,
-                inizio.strftime("%H:%M"),
-                data_q,
-                operatore,
-                promemoria=True,
-            )
-            if not _slot_invariato(app_id, inizio):
-                _log(f"Appuntamento di {cliente} spostato: il promemoria userà il nuovo orario")
-                continue
-            _log(f"Invio a {cliente} per il {inizio:%d/%m alle %H:%M}")
-            try:
-                riuscito = invia_promemoria_whatsapp(app.get("telefono"), testo)
-            except Exception:
-                _log(traceback.format_exc())
-                riuscito = False
-            if not _slot_invariato(app_id, inizio):
-                _log(f"Appuntamento di {cliente} spostato durante l'invio: si userà il nuovo orario")
-                continue
-            if not riuscito:
-                if _appena_sbloccato_fino and datetime.now() < _appena_sbloccato_fino:
-                    _prossimo_tentativo[_chiave(app_id, inizio)] = datetime.now() + timedelta(seconds=2)
-                    _log(f"Invio non riuscito per {cliente}. Nuovo tentativo fra un attimo.")
-                else:
-                    _prossimo_tentativo[_chiave(app_id, inizio)] = datetime.now() + PAUSA_RIPROVA
-                    _log(f"Invio non riuscito per {cliente}. Nuovo tentativo tra 10 minuti.")
-                continue
-            if _segna(app_id, _chiave(app_id, inizio)):
-                _log(f"Inviato a {cliente}")
-            else:
-                _gia_segnati.add(_chiave(app_id, inizio))
-                _log(f"Inviato a {cliente}, registrazione nel database da ripetere")
-    finally:
-        chiudi_lotto_whatsapp()
+        invia_messaggi_in_coda()
+    except Exception:
+        _log(traceback.format_exc())
 
 
 def _sessione_bloccata():
     """Vero se il computer è sulla schermata della password."""
-    if os.name == "nt":
-        import ctypes
+    import ctypes
 
-        user32 = ctypes.windll.user32
-        user32.OpenInputDesktop.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_uint]
-        user32.OpenInputDesktop.restype = ctypes.c_void_p
-        user32.CloseDesktop.argtypes = [ctypes.c_void_p]
-        user32.CloseDesktop.restype = ctypes.c_bool
-        desktop = user32.OpenInputDesktop(0, False, 0x0100)
-        if not desktop:
-            return True
-        user32.CloseDesktop(desktop)
-        return False
-    if sys.platform == "darwin":
-        from appuntamenti.nuovo_appuntamento import _osascript
-
-        nome = (_osascript(
-            'tell application "System Events" to get name of first process whose frontmost is true',
-            timeout=3,
-        ) or "").strip().lower()
-        return nome in {"loginwindow", "securityagent"}
+    user32 = ctypes.windll.user32
+    user32.OpenInputDesktop.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_uint]
+    user32.OpenInputDesktop.restype = ctypes.c_void_p
+    user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+    user32.CloseDesktop.restype = ctypes.c_bool
+    desktop = user32.OpenInputDesktop(0, False, 0x0100)
+    if not desktop:
+        return True
+    user32.CloseDesktop(desktop)
     return False
 
 
 _schermo_bloccato_log = False
 _era_bloccato = False
 _appena_sbloccato_fino = None
+
+
+def _promemoria_da_mandare():
+    """Vero se in coda c'è un promemoria salvato e non ancora inviato."""
+    from core import db
+
+    try:
+        return db.promemoria_in_coda()
+    except Exception:
+        return False
 
 
 def _controlla():
@@ -575,11 +402,13 @@ def _controlla():
             _log("Nessun promemoria da inviare adesso")
     elif pronti:
         _log(f"Promemoria da inviare: {len(pronti)}")
-    if not pronti:
+    if not pronti and not _promemoria_da_mandare():
         return
     if _sessione_bloccata():
+        if pronti:
+            _accoda_pronti(pronti)
         if not _schermo_bloccato_log:
-            _log("Schermo bloccato: i promemoria partono quando entri")
+            _log("Schermo bloccato: i promemoria restano in coda e partono quando entri")
             _schermo_bloccato_log = True
         return
     if _schermo_bloccato_log:
@@ -588,7 +417,9 @@ def _controlla():
 
     _invio_in_corso = True
     try:
-        _invia_lotto(pronti)
+        if pronti:
+            _accoda_pronti(pronti)
+        _invia_coda_promemoria()
     except Exception:
         _log(traceback.format_exc())
     finally:
@@ -621,39 +452,10 @@ def _guarda_sblocco():
         _controlla()
 
 
-def _nascondi_dock_mac():
-    """Niente icona nel Dock: come su Windows, il promemoria non ha una finestra."""
-    if sys.platform != "darwin":
-        return
-    try:
-        import ctypes
-
-        lib = ctypes.cdll.LoadLibrary("/usr/lib/libobjc.A.dylib")
-        lib.objc_getClass.restype = ctypes.c_void_p
-        lib.objc_getClass.argtypes = [ctypes.c_char_p]
-        lib.sel_registerName.restype = ctypes.c_void_p
-        lib.sel_registerName.argtypes = [ctypes.c_char_p]
-        invia = lib.objc_msgSend
-        invia.restype = ctypes.c_void_p
-        invia.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-        applicazione = invia(
-            lib.objc_getClass(b"NSApplication"),
-            lib.sel_registerName(b"sharedApplication"),
-        )
-        invia.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
-        invia(applicazione, lib.sel_registerName(b"setActivationPolicy:"), 1)
-    except Exception as errore:
-        _log(f"Icona del Dock non nascosta: {errore}")
-
-
 def esegui():
     """Controlla gli appuntamenti e manda i promemoria quando è il momento."""
     if not _acquisisci_istanza():
         return 0
-    if sys.platform != "win32":
-        signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    if sys.platform == "darwin":
-        os.environ["QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"] = "1"
     _prepara_cartella_lavoro()
     _log("Promemoria automatico avviato")
 
@@ -662,13 +464,12 @@ def esegui():
 
     app = QApplication.instance() or QApplication([sys.argv[0]])
     app.setQuitOnLastWindowClosed(False)
-    _nascondi_dock_mac()
     timer = QTimer()
     timer.timeout.connect(_controlla)
     timer.start(ATTESA_CICLO_MS)
     sblocco = QTimer()
     sblocco.timeout.connect(_guarda_sblocco)
-    sblocco.start(400 if os.name == "nt" else 1000)
+    sblocco.start(400)
     QTimer.singleShot(PRIMO_CONTROLLO_MS, _controlla)
     app._promemoria_timer = timer
     app._promemoria_sblocco = sblocco
