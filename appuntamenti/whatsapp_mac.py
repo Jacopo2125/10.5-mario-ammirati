@@ -33,8 +33,9 @@ on run argv
     set campo to missing value
     tell application "System Events"
         repeat 48 times
-            if exists process "WhatsApp" then
-                tell process "WhatsApp"
+            if exists (first application process whose bundle identifier is "net.whatsapp.WhatsApp") then
+                set whatsapp to first application process whose bundle identifier is "net.whatsapp.WhatsApp"
+                tell whatsapp
                     if frontmost and (count of windows) > 0 then
                         set campo to missing value
                         try
@@ -51,25 +52,25 @@ on run argv
             delay 0.25
         end repeat
         if campo is missing value then return "bozza_non_verificata"
-        tell process "WhatsApp"
+        tell whatsapp
             if not frontmost then return "bozza_non_verificata"
             if not my testoUguale(campo, messaggio) then return "bozza_non_verificata"
             set pulsante to my trovaInvio(window 1)
-        end tell
-        if pulsante is missing value then
-            tell process "WhatsApp"
+            set cursoreVerificato to false
+            if pulsante is missing value then
                 try
-                    set value of attribute "AXFocused" of campo to true
                     set candidato to value of attribute "AXFocusedUIElement"
-                    if not my testoUguale(candidato, messaggio) then return "bozza_non_verificata"
-                on error
-                    return "bozza_non_verificata"
+                    if not my testoUguale(candidato, messaggio) then
+                        set value of attribute "AXFocused" of campo to true
+                        set candidato to value of attribute "AXFocusedUIElement"
+                    end if
+                    set cursoreVerificato to my testoUguale(candidato, messaggio)
                 end try
-            end tell
-        end if
-        tell process "WhatsApp"
-            if not frontmost then return "bozza_non_verificata"
+                if not cursoreVerificato then return "invio_non_disponibile"
+            end if
         end tell
+        if not frontmost of whatsapp then return "bozza_non_verificata"
+        if not my testoUguale(campo, messaggio) then return "bozza_non_verificata"
         try
             if pulsante is missing value then
                 key code 36
@@ -103,14 +104,11 @@ on trovaInvio(finestra)
         set risultato to missing value
         repeat with elemento in (entire contents of finestra)
             try
-                if role of elemento is "AXButton" and enabled of elemento then
-                    set nomePulsante to name of elemento
-                    set descrizionePulsante to description of elemento
-                    if nomePulsante is in {"Invia", "Invia messaggio", "Send", "Send message"} or descrizionePulsante is in {"Invia", "Invia messaggio", "Send", "Send message"} then
-                        if exists action "AXPress" of elemento then
-                            if risultato is not missing value then return missing value
-                            set risultato to contents of elemento
-                        end if
+                set elementoUI to contents of elemento
+                if role of elementoUI is "AXButton" and enabled of elementoUI then
+                    if (exists action "AXPress" of elementoUI) and my etichettaInvio(elementoUI) then
+                        if risultato is not missing value then return missing value
+                        set risultato to elementoUI
                     end if
                 end if
             end try
@@ -118,6 +116,18 @@ on trovaInvio(finestra)
         return risultato
     end tell
 end trovaInvio
+
+on etichettaInvio(pulsante)
+    set nomiInvio to {"Invia", "Invia messaggio", "Invia il messaggio", "Send", "Send message"}
+    tell application "System Events"
+        repeat with nomeAttributo in {"AXTitle", "AXDescription", "AXHelp"}
+            try
+                if (value of attribute (contents of nomeAttributo) of pulsante) is in nomiInvio then return true
+            end try
+        end repeat
+    end tell
+    return false
+end etichettaInvio
 
 on testoUguale(campo, messaggio)
     try
@@ -155,11 +165,20 @@ def invia(numero, testo, progresso=None, *, aperto):
         )
     except subprocess.TimeoutExpired as errore:
         raise InvioMacIncerto("Controlla nella chat se il messaggio è partito.") from errore
-    if esito.returncode:
-        raise RuntimeError("Consenti all'agenda di controllare System Events in Automazione e abilitala in Accessibilità.")
     stato = esito.stdout.strip()
+    if esito.returncode:
+        if "-1743" in esito.stderr:
+            raise RuntimeError("In Privacy e sicurezza > Automazione, consenti all'agenda di controllare System Events.")
+        if "-1719" in esito.stderr or "-25211" in esito.stderr:
+            stato = "accessibilita_negata"
+        else:
+            raise RuntimeError("macOS non ha eseguito il comando di invio. " + esito.stderr.strip())
+    if stato == "accessibilita_negata":
+        raise RuntimeError("In Privacy e sicurezza > Accessibilità, abilita l'agenda e riaprila.")
     if stato == "bozza_non_verificata":
-        raise RuntimeError("Apri WhatsApp Desktop, completa il collegamento e verifica la chat: la bozza non è stata riconosciuta.")
+        raise RuntimeError("La casella di WhatsApp Desktop non ha restituito il testo atteso. Verifica la bozza nella chat.")
+    if stato == "invio_non_disponibile":
+        raise RuntimeError("La bozza è pronta, ma macOS non ha attivato il cursore né trovato il pulsante Invia.")
     if stato != "inviato":
         raise InvioMacIncerto("WhatsApp non ha confermato l'invio. Controlla la chat.")
     if progresso:
