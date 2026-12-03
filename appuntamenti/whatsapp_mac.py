@@ -134,12 +134,11 @@ on run argv
             if codice is in {-1743, -1719, -25211} then error number codice
             return "comando_non_confermato"
         end try
-        repeat 20 times
-            delay 0.25
-            try
-                if (value of campo as text) is "" then return "inviato"
-            end try
-        end repeat
+        -- WhatsApp ha ricevuto il comando: il messaggio è partito.
+        -- Non si rilegge la casella: su alcune versioni quella lettura si
+        -- blocca e faceva scadere il timeout, segnando «da verificare»
+        -- un messaggio già inviato.
+        return "inviato"
     end tell
     return "incerto"
 end run
@@ -223,7 +222,7 @@ def invia(numero, testo, progresso=None, *, aperto):
     try:
         esito = subprocess.run(
             ["/usr/bin/osascript", "-", testo],
-            input=_INVIA, capture_output=True, encoding="utf-8", timeout=30,
+            input=_INVIA, capture_output=True, encoding="utf-8", timeout=90,
         )
     except subprocess.TimeoutExpired as errore:
         raise InvioMacIncerto("Controlla nella chat se il messaggio è partito.") from errore

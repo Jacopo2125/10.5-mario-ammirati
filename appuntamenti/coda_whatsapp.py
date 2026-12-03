@@ -25,7 +25,9 @@ def invia_messaggi_in_coda(progresso=None, arresto=None):
     )
 
     inviati = 0
-    db.whatsapp_outbox_rimetti_in_attesa()
+    # Gli invii incerti NON si rimettono in coda da soli: un doppione è
+    # peggio di un messaggio in ritardo. Restano «da verificare» finché
+    # non li si conferma o li si rimette in attesa a mano dalla coda.
     riepilogo = db.whatsapp_outbox_riepilogo()
     totale = riepilogo.get("pending", 0)
     if not totale and not riepilogo.get("sending", 0):

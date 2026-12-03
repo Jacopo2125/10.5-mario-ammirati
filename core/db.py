@@ -391,13 +391,18 @@ def whatsapp_outbox_sblocca_interrotti():
 
 
 def whatsapp_outbox_rimetti_in_attesa():
-    """Gli invii non confermati tornano in attesa, senza il pulsante."""
+    """Recupera un solo «invio in corso» rimasto bloccato.
+
+    Gli stati «incerto» e «non confermato» non si toccano: rimetterli in coda
+    da soli può far partire un duplicato. Si risolvono a mano dalla coda.
+    """
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "UPDATE whatsapp_outbox SET status = 'pending', sending_started_at = NULL "
-            "WHERE status IN ('uncertain', 'failed')"
+            "UPDATE whatsapp_outbox SET status = 'pending', "
+            "last_error = 'Invio interrotto: rimesso in attesa.', "
+            "sending_started_at = NULL WHERE status = 'sending'"
         )
         conn.commit()
     finally:
