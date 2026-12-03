@@ -355,7 +355,8 @@ def promemoria_in_coda():
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT 1 FROM whatsapp_outbox WHERE `action` = 'promemoria' LIMIT 1"
+            "SELECT 1 FROM whatsapp_outbox "
+            "WHERE `action` = 'promemoria' AND status IN ('pending', 'sending') LIMIT 1"
         )
         return cursor.fetchone() is not None
     finally:
