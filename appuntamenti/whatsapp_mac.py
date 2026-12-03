@@ -89,7 +89,7 @@ on run argv
     set messaggio to item 1 of argv
     set campo to missing value
     set finestraRaggiunta to false
-    tell application id "net.whatsapp.WhatsApp" to activate
+    do shell script "/usr/bin/open -b net.whatsapp.WhatsApp"
     tell application "System Events"
         repeat 16 times
             if exists (first application process whose bundle identifier is "net.whatsapp.WhatsApp") then
@@ -121,7 +121,6 @@ on run argv
         if campo is not missing value and my attendeUscita(campo, 4) then return "inviato"
 
         -- Il messaggio è già nella casella: Invio parte sempre, anche se il testo letto non coincide.
-        tell application id "net.whatsapp.WhatsApp" to activate
         tell whatsapp to set frontmost to true
         delay 0.15
         key code 36
