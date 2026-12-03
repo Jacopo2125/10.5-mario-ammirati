@@ -1,12 +1,69 @@
 """Invio tramite l'app WhatsApp installata su macOS."""
 
+import logging
 import subprocess
 from pathlib import Path
 from urllib.parse import urlencode, quote
 
 
+_BUNDLE_WHATSAPP = "net.whatsapp.WhatsApp"
+_LOG = logging.getLogger(__name__)
+
+
 class InvioMacIncerto(RuntimeError):
     """Il comando di invio può essere partito senza conferma."""
+
+
+_permessi_mac_pronti = False
+
+
+def _verifica_permessi_mac():
+    """Controlla Automazione e Accessibilità prima di aprire WhatsApp.
+
+    Senza permessi l'invio non può funzionare: meglio dirlo subito, senza
+    lasciare una chat aperta e una bozza a metà.
+    """
+    global _permessi_mac_pronti
+    if _permessi_mac_pronti:
+        return
+    try:
+        automazione = subprocess.run(
+            ["/usr/bin/osascript", "-e", 'tell application "System Events" to get name of first process'],
+            capture_output=True, encoding="utf-8", timeout=60,
+        )
+    except subprocess.TimeoutExpired as errore:
+        raise RuntimeError(
+            "macOS non ha risposto alla richiesta di Automazione. "
+            "Controlla Privacy e sicurezza > Automazione e riprova."
+        ) from errore
+    if automazione.returncode:
+        if "-1743" in (automazione.stderr or ""):
+            raise RuntimeError(
+                "In Privacy e sicurezza > Automazione, consenti all'agenda di controllare System Events."
+            )
+        raise RuntimeError(
+            "macOS non ha eseguito il controllo dei permessi. "
+            + (automazione.stderr or "").strip()
+        )
+    try:
+        accessibilita = subprocess.run(
+            [
+                "/usr/bin/osascript", "-e",
+                'tell application "System Events" to tell process "Finder" to get count of windows',
+            ],
+            capture_output=True, encoding="utf-8", timeout=30,
+        )
+    except subprocess.TimeoutExpired as errore:
+        raise RuntimeError(
+            "macOS non ha risposto alla richiesta di Accessibilità. "
+            "Controlla Privacy e sicurezza > Accessibilità e riprova."
+        ) from errore
+    if accessibilita.returncode:
+        dettaglio = accessibilita.stderr or ""
+        if "-1719" in dettaglio or "-25211" in dettaglio:
+            raise RuntimeError("In Privacy e sicurezza > Accessibilità, abilita l'agenda e riaprila.")
+        raise RuntimeError("macOS non ha eseguito il controllo dell'Accessibilità. " + dettaglio.strip())
+    _permessi_mac_pronti = True
 
 
 def blocca_coda():
@@ -157,11 +214,15 @@ end testoUguale
 
 def invia(numero, testo, progresso=None, *, aperto):
     """Apre la chat nell'app e invia solo con la bozza verificata."""
+    _verifica_permessi_mac()
     url = "whatsapp://send?" + urlencode({"phone": numero, "text": testo}, quote_via=quote)
-    apertura = subprocess.run(
-        ["/usr/bin/open", "-b", "net.whatsapp.WhatsApp", url],
-        capture_output=True, timeout=10,
-    )
+    try:
+        apertura = subprocess.run(
+            ["/usr/bin/open", "-b", _BUNDLE_WHATSAPP, url],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=10,
+        )
+    except subprocess.TimeoutExpired as errore:
+        raise RuntimeError("macOS non ha aperto WhatsApp Desktop entro il tempo previsto.") from errore
     if apertura.returncode:
         raise RuntimeError("Installa e apri WhatsApp Desktop sul Mac, quindi collega il telefono nell'app.")
     aperto()
@@ -181,7 +242,10 @@ def invia(numero, testo, progresso=None, *, aperto):
         if "-1719" in esito.stderr or "-25211" in esito.stderr:
             stato = "accessibilita_negata"
         else:
-            raise RuntimeError("macOS non ha eseguito il comando di invio. " + esito.stderr.strip())
+            raise InvioMacIncerto(
+                "Lo script di WhatsApp si è interrotto. Controlla la chat prima di riprovare. "
+                + esito.stderr.strip()
+            )
     if stato == "accessibilita_negata":
         raise RuntimeError("In Privacy e sicurezza > Accessibilità, abilita l'agenda e riaprila.")
     if stato == "whatsapp_non_in_primo_piano":
@@ -201,11 +265,8 @@ def invia(numero, testo, progresso=None, *, aperto):
 
 def chiudi():
     """Chiude WhatsApp senza cambiare la sessione collegata."""
-    try:
-        subprocess.run(
-            ["/usr/bin/osascript", "-e",
-             'if application id "net.whatsapp.WhatsApp" is running then tell application id "net.whatsapp.WhatsApp" to quit'],
-            capture_output=True, timeout=10,
-        )
-    except subprocess.TimeoutExpired:
-        pass
+    from AppKit import NSRunningApplication
+
+    for whatsapp in NSRunningApplication.runningApplicationsWithBundleIdentifier_(_BUNDLE_WHATSAPP):
+        if not whatsapp.isTerminated() and not whatsapp.terminate():
+            _LOG.warning("macOS non ha accettato la richiesta di chiusura di WhatsApp Desktop.")

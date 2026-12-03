@@ -54,7 +54,7 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt pyinstaller
 # L'invio su macOS usa l'app WhatsApp Desktop installata sul Mac.
 
-python -m PyInstaller --noconfirm --clean --windowed --onedir \
+pyi-makespec --windowed --onedir \
     --name "10.5 Mario Ammirati" \
     --icon "image/logo_10.5.icns" \
     --osx-bundle-identifier "it.diecipunto5.agenda" \
@@ -65,45 +65,47 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir \
     --collect-submodules docx \
     --collect-submodules openpyxl \
     --hidden-import dotenv \
+    --hidden-import Quartz \
     --exclude-module playwright \
     main.py
 
+spec="10.5 Mario Ammirati.spec"
+python - "$spec" <<'PY'
+import ast
+import sys
+from pathlib import Path
+
+spec = Path(sys.argv[1])
+sorgente = spec.read_text(encoding="utf-8")
+bundle, = [
+    nodo for nodo in ast.walk(ast.parse(sorgente))
+    if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name)
+    and nodo.func.id == "BUNDLE"
+]
+argomento = next(arg for arg in bundle.keywords if arg.arg == "bundle_identifier")
+righe = sorgente.splitlines(keepends=True)
+righe.insert(
+    argomento.lineno - 1,
+    """    info_plist={
+        "NSAppleEventsUsageDescription": "L’agenda controlla System Events per inviare i messaggi degli appuntamenti.",
+        "LSMinimumSystemVersion": "12.0",
+    },
+""",
+)
+spec.write_text("".join(righe), encoding="utf-8")
+PY
+python -m PyInstaller --noconfirm --clean "$spec"
+
 app="dist/10.5 Mario Ammirati.app"
-plist="$app/Contents/Info.plist"
-testo_whatsapp="L'agenda comanda WhatsApp solo per inviare i messaggi degli appuntamenti."
-
-metti_testo() {
-    local chiave="$1"
-    local testo="$2"
-    local valore
-    valore=$(printf '%s' "$testo" | sed "s/'/'\\\\''/g")
-    if /usr/libexec/PlistBuddy -c "Print :$chiave" "$plist" >/dev/null 2>&1; then
-        /usr/libexec/PlistBuddy -c "Set :$chiave '$valore'" "$plist"
-    else
-        /usr/libexec/PlistBuddy -c "Add :$chiave string '$valore'" "$plist"
-    fi
-}
-metti_testo NSAppleEventsUsageDescription "$testo_whatsapp"
-if /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$plist" >/dev/null 2>&1; then
-    /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 12.0" "$plist"
-else
-    /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 12.0" "$plist"
-fi
-
-xattr -cr "$app" 2>/dev/null || true
-# Non si firma tutto l'albero: dentro Qt c'è un collegamento circolare e la firma
-# si interrompe. Si firma solo il programma. La prima apertura resta col tasto destro.
-eseguibile="$app/Contents/MacOS/10.5 Mario Ammirati"
-if [[ -f "$eseguibile" ]]; then
-    codesign --force --sign - "$eseguibile" || true
-fi
+/usr/bin/codesign --verify --deep --strict "$app"
 
 # Un solo file da scaricare su Windows e copiare sul Mac.
 # Dentro c'è l'app: Windows non la apre e non la trasforma in .exe.
 pacchetto="dist/pacchetto"
 rm -rf "$pacchetto"
 mkdir -p "$pacchetto"
-cp -R "$app" "$pacchetto/"
+ditto "$app" "$pacchetto/10.5 Mario Ammirati.app"
+/usr/bin/codesign --verify --deep --strict "$pacchetto/10.5 Mario Ammirati.app"
 ln -s /Applications "$pacchetto/Applicazioni"
 dmg="dist/10.5_Mario_Ammirati.dmg"
 rm -f "$dmg"

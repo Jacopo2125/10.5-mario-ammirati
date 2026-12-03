@@ -26,6 +26,9 @@ from PySide6.QtWidgets import (
     QLabel,
 )
 
+# Sul Mac la coda riprova da sola dopo un permesso concesso, senza doppioni.
+ATTESE_RIPROVA_CODA_MAC = (60, 120, 300, 600)
+
 
 def _firma_elenco(elenco):
     """Impronta dei dati già a schermo: se non cambia, non si ridisegna."""
@@ -159,6 +162,10 @@ class MarioammiratiApp(QMainWindow):
         self.timer_coda_whatsapp.setInterval(3000)
         self.timer_coda_whatsapp.timeout.connect(self._aggiorna_conteggio_coda_whatsapp)
         self.timer_coda_whatsapp.start()
+        self._tentativi_coda_mac = 0
+        self._timer_riprova_coda_mac = QTimer(self)
+        self._timer_riprova_coda_mac.setSingleShot(True)
+        self._timer_riprova_coda_mac.timeout.connect(self._riprova_coda_mac)
         QTimer.singleShot(0, self._avvia_coda_whatsapp)
 
     def _aggiorna_conteggio_coda_whatsapp(self):
@@ -249,9 +256,43 @@ class MarioammiratiApp(QMainWindow):
             if da_verificare:
                 self.btn_coda_whatsapp.setText(f"WhatsApp: {in_attesa} in attesa, {da_verificare} da verificare")
             self.btn_coda_whatsapp.setEnabled(bool(in_attesa or da_verificare))
-            self.btn_coda_whatsapp.setToolTip("Apri la coda per vedere il dettaglio degli invii.")
+            self.btn_coda_whatsapp.setToolTip(
+                esito.get("errore") or "Apri la coda per vedere il dettaglio degli invii."
+            )
+            if not solo_conteggio:
+                self._programma_riprova_coda_mac(esito, in_attesa, da_verificare)
         if not solo_conteggio and self._richiesta_coda_whatsapp:
             QTimer.singleShot(0, self._avvia_coda_whatsapp)
+
+    def _programma_riprova_coda_mac(self, esito, in_attesa, da_verificare):
+        """Riprova i messaggi rimasti in attesa, con pause crescenti.
+
+        Non riparte se c'è un invio incerto da verificare: un doppione sarebbe
+        peggio di un messaggio in ritardo.
+        """
+        if self._chiusura_richiesta.is_set():
+            self._timer_riprova_coda_mac.stop()
+            return
+        if esito.get("esito") in ("sent", "vuota"):
+            self._tentativi_coda_mac = 0
+            self._timer_riprova_coda_mac.stop()
+            return
+        if esito.get("esito") != "in_attesa" or da_verificare or not in_attesa:
+            return
+        indice = min(self._tentativi_coda_mac, len(ATTESE_RIPROVA_CODA_MAC) - 1)
+        self._tentativi_coda_mac += 1
+        self._timer_riprova_coda_mac.start(ATTESE_RIPROVA_CODA_MAC[indice] * 1000)
+
+    def _riprova_coda_mac(self):
+        if (
+            self._chiusura_richiesta.is_set()
+            or self._coda_whatsapp_in_corso
+            or self._collegamento_whatsapp_in_corso
+            or self._whatsapp_da_collegare
+        ):
+            return
+        self._richiesta_coda_whatsapp = True
+        self._avvia_coda_whatsapp()
 
     def _avvia_collegamento_whatsapp(self, dialogo):
         if self._chiusura_richiesta.is_set():
@@ -342,9 +383,14 @@ class MarioammiratiApp(QMainWindow):
         pulsanti = QHBoxLayout()
         riprova = QPushButton("Rimetti in attesa")
         conferma = QPushButton("Conferma già inviato")
+        elimina = None
+        if sys.platform == "darwin":
+            elimina = QPushButton("Elimina dalla coda")
         chiudi = QPushButton("Chiudi")
         pulsanti.addWidget(riprova)
         pulsanti.addWidget(conferma)
+        if elimina is not None:
+            pulsanti.addWidget(elimina)
         if sys.platform != "darwin":
             collega = QPushButton("Collega WhatsApp Web")
             collega.clicked.connect(lambda: self._avvia_collegamento_whatsapp(dialogo))
@@ -357,14 +403,44 @@ class MarioammiratiApp(QMainWindow):
             elemento = elenco.currentItem()
             stato = elemento.data(Qt.ItemDataRole.UserRole.value + 1) if elemento else ""
             risolvibile = stato in ("uncertain", "failed")
-            riprova.setEnabled(risolvibile)
+            riprova_subito = sys.platform == "darwin" and stato == "pending"
+            riprova.setText("Riprova invio" if riprova_subito else "Rimetti in attesa")
+            riprova.setEnabled(risolvibile or riprova_subito)
             conferma.setEnabled(risolvibile)
+            if elimina is not None:
+                elimina.setEnabled(stato == "pending")
 
         def risolvi(esito):
             elemento = elenco.currentItem()
             if elemento is None:
                 return
+            stato = elemento.data(Qt.ItemDataRole.UserRole.value + 1)
+            if esito == "retry" and sys.platform == "darwin" and stato == "pending":
+                dialogo.accept()
+                self.richiedi_invio_coda_whatsapp()
+                return
             id_messaggio = elemento.data(Qt.ItemDataRole.UserRole.value)
+            if esito == "elimina":
+                risposta = QMessageBox.warning(
+                    dialogo,
+                    "Elimina dalla coda",
+                    "Il messaggio verrà tolto dalla coda e non sarà inviato. "
+                    "Usalo solo per i messaggi di prova o per quelli che non servono più.\n"
+                    "Vuoi eliminarlo?",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if risposta != QMessageBox.Yes:
+                    return
+                try:
+                    db.whatsapp_outbox_elimina(id_messaggio)
+                except Exception as errore:
+                    QMessageBox.critical(
+                        dialogo, "Coda WhatsApp", f"Impossibile eliminare il messaggio:\n{errore}"
+                    )
+                    return
+                dialogo.accept()
+                return
             if esito == "retry":
                 risposta = QMessageBox.warning(
                     dialogo,
@@ -400,6 +476,8 @@ class MarioammiratiApp(QMainWindow):
         elenco.currentItemChanged.connect(lambda *_: aggiorna_azioni())
         riprova.clicked.connect(lambda: risolvi("retry"))
         conferma.clicked.connect(lambda: risolvi("sent"))
+        if elimina is not None:
+            elimina.clicked.connect(lambda: risolvi("elimina"))
         chiudi.clicked.connect(dialogo.reject)
         aggiorna_azioni()
         dialogo.exec()
@@ -408,6 +486,7 @@ class MarioammiratiApp(QMainWindow):
         """Completa l'operazione WhatsApp in corso prima di uscire."""
         self._chiusura_richiesta.set()
         self.timer_coda_whatsapp.stop()
+        self._timer_riprova_coda_mac.stop()
         if self._coda_whatsapp_in_corso or self._collegamento_whatsapp_in_corso:
             self.btn_coda_whatsapp.setText("WhatsApp: chiusura in corso")
             evento.ignore()
