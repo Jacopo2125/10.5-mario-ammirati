@@ -4,6 +4,5 @@ __pycache__/
 build/
 dist/
 *.spec
-.venv-mac/
 whatsapp_session/
 image/logo_10.5.ico

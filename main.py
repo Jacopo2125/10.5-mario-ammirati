@@ -3,9 +3,6 @@ import sys
 import os
 import threading
 
-if sys.platform == "darwin" and getattr(sys, "frozen", False):
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
-
 from core import config, db
 from core import style
 from core.percorsi import risorsa
@@ -281,7 +278,9 @@ class MarioammiratiApp(QMainWindow):
             self._avvia_coda_whatsapp()
 
     def _mostra_coda_whatsapp(self):
-        if not self._whatsapp_da_collegare or self._collegamento_whatsapp_in_corso:
+        if self._collegamento_whatsapp_in_corso:
+            return
+        if not self._whatsapp_da_collegare:
             return
         try:
             righe = db.whatsapp_outbox_aperti()
@@ -335,10 +334,10 @@ class MarioammiratiApp(QMainWindow):
         riprova = QPushButton("Rimetti in attesa")
         conferma = QPushButton("Conferma già inviato")
         chiudi = QPushButton("Chiudi")
-        pulsanti.addWidget(riprova)
-        pulsanti.addWidget(conferma)
         collega = QPushButton("Collega WhatsApp Web")
         collega.clicked.connect(lambda: self._avvia_collegamento_whatsapp(dialogo))
+        pulsanti.addWidget(riprova)
+        pulsanti.addWidget(conferma)
         pulsanti.addWidget(collega)
         pulsanti.addStretch(1)
         pulsanti.addWidget(chiudi)
@@ -723,24 +722,6 @@ class MarioammiratiApp(QMainWindow):
             self.ridisegna_appuntamenti()
 
 
-def _icona_dock_mac(percorso):
-    """Nel Dock compare il logo del salone, non l'icona di Python."""
-    if sys.platform != "darwin" or not percorso or not os.path.isfile(percorso):
-        return
-    try:
-        from AppKit import NSApplication, NSImage
-        from Foundation import NSProcessInfo
-    except Exception:
-        return
-    try:
-        NSProcessInfo.processInfo().setProcessName_("10.5 Mario Ammirati")
-        immagine = NSImage.alloc().initWithContentsOfFile_(os.path.abspath(percorso))
-        if immagine is not None:
-            NSApplication.sharedApplication().setApplicationIconImage_(immagine)
-    except Exception:
-        return
-
-
 if __name__ == "__main__":
     if getattr(sys, "frozen", False):
         os.chdir(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable))))
@@ -763,7 +744,6 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationDisplayName("10.5 - MARIO AMMIRATI")
     app.setQuitOnLastWindowClosed(False)
-    style.installa_messaggi_come_windows()
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     app._stile = style.StileComeWindows()
     app.setStyle(app._stile)
@@ -785,7 +765,6 @@ if __name__ == "__main__":
     icona = QIcon(percorso_icona)
     if not icona.isNull():
         app.setWindowIcon(icona)
-        _icona_dock_mac(percorso_icona)
     if hasattr(style, "APP_STYLE"):
         app.setStyleSheet(style.APP_STYLE)
 
@@ -830,8 +809,7 @@ if __name__ == "__main__":
         if not config.ENV_TROVATO:
             dettaglio = (
                 "Manca il file .env accanto al programma.\n"
-                "Mettilo nella stessa cartella dell'applicazione "
-                "(vedi .env.example).\n\n" + dettaglio
+                "Mettilo nella stessa cartella dell'applicazione.\n\n" + dettaglio
             )
         QMessageBox.critical(
             None,

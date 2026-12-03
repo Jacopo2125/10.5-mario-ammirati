@@ -544,6 +544,26 @@ def whatsapp_outbox_risolvi(id_messaggio, esito):
         conn.close()
 
 
+def whatsapp_outbox_elimina(id_messaggio):
+    """Toglie dalla coda un messaggio non ancora inviato, solo su richiesta esplicita."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "DELETE FROM whatsapp_outbox WHERE id = %s AND status = 'pending'",
+            (int(id_messaggio),),
+        )
+        if cursor.rowcount != 1:
+            raise ValueError("Il messaggio è già partito o è cambiato stato. Riapri la coda.")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+        conn.close()
+
+
 def add_appuntamento(cliente, telefono, data, ora, note, operatore="Mario", messaggio_whatsapp=None):
     """Inserisce un nuovo appuntamento prevenendo i duplicati."""
     if is_orario_occupato(data, ora, operatore):

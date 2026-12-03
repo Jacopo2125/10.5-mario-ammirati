@@ -52,7 +52,7 @@ if exist ".env" (
     echo File .env copiato accanto all'eseguibile.
 ) else (
     echo ATTENZIONE: manca il file .env in questa cartella.
-    echo Copia .env.example in .env, compila i dati di MySQL e mettilo accanto all'eseguibile.
+    echo Crea il file .env con i dati di MySQL e mettilo accanto all'eseguibile.
 )
 
 if exist "dist\10.5_Mario_Ammirati_Windows.zip" del /Q "dist\10.5_Mario_Ammirati_Windows.zip" >nul

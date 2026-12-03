@@ -9,15 +9,11 @@ ENV_TROVATO = None
 
 
 def _carica_env():
-    """Carica il .env accanto all'app sul Mac, poi quello incluso, poi quello del codice."""
+    """Carica il .env accanto al programma, poi quello incluso, poi quello del codice."""
     global ENV_TROVATO
     cartelle = []
     if getattr(sys, "frozen", False):
-        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
-        cartelle.append(exe_dir)
-        if exe_dir.replace("\\", "/").endswith("/Contents/MacOS"):
-            app_bundle = os.path.dirname(os.path.dirname(exe_dir))
-            cartelle.insert(0, os.path.dirname(app_bundle))
+        cartelle.append(os.path.dirname(os.path.abspath(sys.executable)))
         meipass = getattr(sys, "_MEIPASS", "")
         if meipass:
             cartelle.append(meipass)

@@ -1,5 +1,3 @@
-import sys
-
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QProxyStyle, QStyle
 
@@ -61,63 +59,10 @@ def applica_tema_dialog(box):
 
 
 def nuovo_messaggio(parent=None):
-    """Finestra di avviso libera, anche sul Mac: non scende dal titolo come un foglio."""
-    from PySide6.QtCore import Qt
+    """Finestra di avviso dell'agenda."""
     from PySide6.QtWidgets import QMessageBox
 
-    if sys.platform != "darwin":
-        return QMessageBox(parent)
-
-    class _Messaggio(QMessageBox):
-        def showEvent(self, evento):
-            super().showEvent(evento)
-            finestra = parent.window() if parent is not None and hasattr(parent, "window") else parent
-            if finestra is None or not finestra.isVisible():
-                return
-            area = finestra.frameGeometry()
-            self.move(
-                area.x() + max(0, (area.width() - self.width()) // 2),
-                area.y() + max(0, (area.height() - self.height()) // 2),
-            )
-
-    box = _Messaggio(None)
-    box.setWindowModality(Qt.ApplicationModal)
-    box.setWindowFlag(Qt.WindowType.Sheet, False)
-    return box
-
-
-def installa_messaggi_come_windows():
-    """Gli avvisi statici sul Mac restano finestre, come su Windows."""
-    if sys.platform != "darwin":
-        return
-    from PySide6.QtWidgets import QMessageBox
-
-    def avvolgi(icona):
-        def mostra(
-            parent,
-            titolo,
-            testo,
-            buttons=QMessageBox.StandardButton.Ok,
-            defaultButton=QMessageBox.StandardButton.NoButton,
-        ):
-            box = nuovo_messaggio(parent)
-            box.setIcon(icona)
-            box.setWindowTitle(titolo)
-            box.setText(testo)
-            box.setStandardButtons(buttons)
-            if int(defaultButton) != int(QMessageBox.StandardButton.NoButton):
-                box.setDefaultButton(defaultButton)
-            return box.exec()
-
-        return mostra
-
-    try:
-        QMessageBox.information = staticmethod(avvolgi(QMessageBox.Icon.Information))
-        QMessageBox.warning = staticmethod(avvolgi(QMessageBox.Icon.Warning))
-        QMessageBox.critical = staticmethod(avvolgi(QMessageBox.Icon.Critical))
-        QMessageBox.question = staticmethod(avvolgi(QMessageBox.Icon.Question))
-    except Exception:
-        return
+    return QMessageBox(parent)
 
 # ==============================================================================
 # FONT DEFINITIONS
@@ -146,7 +91,7 @@ FONT_BUTTON.setWeight(QFont.Weight.Bold)
 
 
 class StileComeWindows(QProxyStyle):
-    """Lo stesso disegno di Windows, anche sul Mac."""
+    """Disegno delle finestre come su Windows."""
 
     def __init__(self):
         super().__init__("Fusion")

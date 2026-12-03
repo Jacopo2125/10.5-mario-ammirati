@@ -180,7 +180,7 @@ class BarraCaricamento(QDialog):
             self._timer.start(max(1, int(durata_ms / self._totale)))
 
     def show(self):
-        """Mostra la barra al centro della finestra, anche sul Mac."""
+        """Mostra la barra al centro della finestra."""
         self._t0 = time.time()
         self._ultimo_passo = self._t0
         if self._manuale and not self._bloccata and self.prog.value() == 0:
@@ -194,7 +194,7 @@ class BarraCaricamento(QDialog):
         self._centra_sulla_finestra()
 
     def _centra_sulla_finestra(self):
-        """Sul Mac una finestra senza bordo nasce in alto a sinistra. Qui resta al centro."""
+        """Tiene la barra al centro della finestra."""
         from PySide6.QtWidgets import QApplication
 
         finestra = self.parentWidget()
