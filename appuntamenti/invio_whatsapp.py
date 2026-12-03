@@ -958,11 +958,16 @@ def _motivo_accesso_mac():
 
 _SCRIPT_INVIO_MAC = """
 tell application "WhatsApp" to activate
-delay 0.4
+delay 0.5
 tell application "System Events"
     tell process "WhatsApp"
         set frontmost to true
-        key code 36
+        set angolo to position of window 1
+        set misura to size of window 1
+        -- Il tasto verde è in basso a destra, compare solo quando c'è il testo.
+        set puntoX to (item 1 of angolo) + (item 1 of misura) - 34
+        set puntoY to (item 2 of angolo) + (item 2 of misura) - 36
+        click at {puntoX, puntoY}
     end tell
 end tell
 """
