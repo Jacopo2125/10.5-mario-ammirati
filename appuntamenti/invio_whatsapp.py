@@ -4,6 +4,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import re
+import sys
 import threading
 import time
 import unicodedata
@@ -126,6 +127,8 @@ def invia_promemoria_whatsapp(telefono, testo, progresso=None):
         return False
     try:
         if _whatsapp_desktop_disponibile():
+            if sys.platform == "darwin":
+                return _invia_con_whatsapp_mac(numero, testo, progresso)
             return _invia_con_whatsapp_desktop(numero, testo, progresso)
         apri_lotto_whatsapp()
         try:
@@ -912,8 +915,162 @@ def _casella_svuotata(hwnd, testo):
 
 
 
+def _percorso_whatsapp_mac():
+    """Cartella di WhatsApp sul Mac, oppure stringa vuota se non è installato."""
+    candidati = (
+        "/Applications/WhatsApp.app",
+        os.path.expanduser("~/Applications/WhatsApp.app"),
+    )
+    for percorso in candidati:
+        if os.path.isdir(percorso):
+            return percorso
+    return ""
+
+
+def _osascript_mac(script):
+    """Esegue uno script di macOS. Ritorna riuscito, testo letto, errore."""
+    import subprocess
+
+    try:
+        risultato = subprocess.run(
+            ["osascript", "-"],
+            input=script,
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.TimeoutExpired) as errore:
+        return False, "", str(errore)
+    return risultato.returncode == 0, (risultato.stdout or "").strip(), (risultato.stderr or "").strip()
+
+
+def _accesso_mac_negato(errore):
+    testo = str(errore or "").lower()
+    return "not allowed" in testo or "1002" in testo or "-25211" in testo or "assistive" in testo
+
+
+def _motivo_accesso_mac():
+    return (
+        "In Impostazioni di Sistema, Privacy e sicurezza, Accessibilità, "
+        "attiva 10.5 Mario Ammirati. Poi riprova l'invio."
+    )
+
+
+_SCRIPT_LEGGI_CASELLA_MAC = """
+tell application "System Events"
+    if not (exists process "WhatsApp") then
+        return "ASSENTE"
+    end if
+    tell process "WhatsApp"
+        set frontmost to true
+        if (count of windows) is 0 then
+            return "SENZA_FINESTRA"
+        end if
+        set trovati to {}
+        set tutti to entire contents of window 1
+        repeat with el in tutti
+            try
+                if role of el is "AXTextArea" or role of el is "AXTextField" then
+                    set v to (value of el) as text
+                    if v is not missing value and v is not "" then set end of trovati to v
+                end if
+            end try
+        end repeat
+        set AppleScript's text item delimiters to linefeed
+        return trovati as text
+    end tell
+end tell
+"""
+
+_SCRIPT_INVIO_MAC = """
+tell application "System Events"
+    tell process "WhatsApp"
+        set frontmost to true
+        keystroke return
+    end tell
+end tell
+"""
+
+
+def _casella_mac_ha_messaggio(letto, testo):
+    """Vero se uno dei campi di WhatsApp contiene solo questo messaggio."""
+    atteso = " ".join(_normalizza_testo(_senza_pittogrammi(testo)).split())
+    if not atteso or not str(letto or "").strip():
+        return False
+    if letto in ("ASSENTE", "SENZA_FINESTRA"):
+        return False
+    for pezzo in str(letto).splitlines():
+        candidato = " ".join(_normalizza_testo(_senza_pittogrammi(pezzo)).split())
+        if candidato == atteso:
+            return True
+    return _bozza_contiene_messaggio("BOZZA:" + str(letto), testo)
+
+
+def _invia_con_whatsapp_mac(numero, testo, progresso=None):
+    """Apre WhatsApp sul Mac con il messaggio già scritto, lo controlla e preme Invio."""
+    global _ultimo_motivo_invio
+    import subprocess
+    from urllib.parse import quote
+
+    if progresso:
+        progresso(0.12)
+    indirizzo = "whatsapp://send?phone={numero}&text={testo}".format(
+        numero=numero,
+        testo=quote(_testo_per_link_whatsapp(testo), safe=""),
+    )
+    try:
+        apertura = subprocess.run(["open", indirizzo], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        _ultimo_motivo_invio = "WhatsApp non si è aperto."
+        return False
+    if apertura.returncode != 0:
+        _ultimo_motivo_invio = "WhatsApp non si è aperto."
+        return False
+
+    fine = time.monotonic() + 15
+    while time.monotonic() < fine:
+        if progresso:
+            progresso(0.4)
+        ok, letto, errore = _osascript_mac(_SCRIPT_LEGGI_CASELLA_MAC)
+        if not ok and _accesso_mac_negato(errore):
+            _ultimo_motivo_invio = _motivo_accesso_mac()
+            return False
+        if ok and _casella_mac_ha_messaggio(letto, testo):
+            break
+        time.sleep(0.4)
+    else:
+        _ultimo_motivo_invio = "WhatsApp si è aperto ma il messaggio non è nella casella."
+        return False
+
+    if progresso:
+        progresso(0.75)
+    ok, _, errore = _osascript_mac(_SCRIPT_INVIO_MAC)
+    if not ok:
+        _ultimo_motivo_invio = (
+            _motivo_accesso_mac() if _accesso_mac_negato(errore)
+            else "WhatsApp non ha accettato il tasto Invio."
+        )
+        return False
+
+    fine = time.monotonic() + 5
+    while time.monotonic() < fine:
+        ok, letto, errore = _osascript_mac(_SCRIPT_LEGGI_CASELLA_MAC)
+        if not ok and _accesso_mac_negato(errore):
+            _ultimo_motivo_invio = _motivo_accesso_mac()
+            return False
+        if ok and not _casella_mac_ha_messaggio(letto, testo):
+            if progresso:
+                progresso(0.95)
+            return True
+        time.sleep(0.35)
+    _ultimo_motivo_invio = "WhatsApp non ha confermato l'invio dalla chat."
+    return False
+
+
 def _whatsapp_desktop_disponibile():
     """Vero se su questo computer è installato WhatsApp Desktop."""
+    if sys.platform == "darwin":
+        return bool(_percorso_whatsapp_mac())
     if os.name != "nt":
         return False
     import winreg
@@ -2362,11 +2519,14 @@ def _agente_browser():
 
 
 def _cartella_sessione_whatsapp():
-    """Dove tenere i dati del browser su Windows: accanto al codice, o in AppData se installato."""
+    """Dove tenere i dati del browser: accanto al codice, o nella cartella dell'utente se installato."""
     if getattr(sys, "frozen", False):
-        base = os.environ.get("LOCALAPPDATA") or os.path.join(
-            os.path.expanduser("~"), "AppData", "Local"
-        )
+        if sys.platform == "darwin":
+            base = os.path.expanduser("~/Library/Application Support")
+        else:
+            base = os.environ.get("LOCALAPPDATA") or os.path.join(
+                os.path.expanduser("~"), "AppData", "Local"
+            )
         return os.path.join(base, "10.5 Mario Ammirati", "whatsapp_session")
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "whatsapp_session")
 
@@ -2375,13 +2535,18 @@ def _apri_browser_web(gestore, visibile):
     """Apre WhatsApp Web. Con l'accesso già fatto non crea nessuna finestra."""
     cartella = _cartella_sessione_whatsapp()
     opzioni = {}
-    chrome_installato = any(
-        os.path.isfile(os.path.join(os.environ.get(nome, ""), "Google", "Chrome", "Application", "chrome.exe"))
-        for nome in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
-    )
-    opzioni["channel"] = "chrome" if chrome_installato else "msedge"
-    if not chrome_installato:
-        cartella = os.path.join(cartella, "msedge")
+    if sys.platform == "darwin":
+        chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        if os.path.isfile(chrome):
+            opzioni["channel"] = "chrome"
+    else:
+        chrome_installato = any(
+            os.path.isfile(os.path.join(os.environ.get(nome, ""), "Google", "Chrome", "Application", "chrome.exe"))
+            for nome in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
+        )
+        opzioni["channel"] = "chrome" if chrome_installato else "msedge"
+        if not chrome_installato:
+            cartella = os.path.join(cartella, "msedge")
     os.makedirs(cartella, exist_ok=True)
     argomenti = ["--disable-notifications"]
     if not visibile:
