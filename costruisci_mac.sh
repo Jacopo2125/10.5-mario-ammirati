@@ -59,7 +59,6 @@ pyi-makespec --windowed --onedir \
     --icon "image/logo_10.5.icns" \
     --osx-bundle-identifier "it.diecipunto5.agenda" \
     --add-data "image:image" \
-    --collect-all PySide6 \
     --collect-submodules mysql.connector \
     --collect-submodules pdfplumber \
     --collect-submodules docx \
