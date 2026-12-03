@@ -927,7 +927,7 @@ def _percorso_whatsapp_mac():
     return ""
 
 
-def _osascript_mac(script):
+def _osascript_mac(script, timeout=20):
     """Esegue uno script di macOS. Ritorna riuscito, testo letto, errore."""
     import subprocess
 
@@ -937,7 +937,7 @@ def _osascript_mac(script):
             input=script,
             text=True,
             capture_output=True,
-            timeout=20,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as errore:
         return False, "", str(errore)
@@ -946,7 +946,14 @@ def _osascript_mac(script):
 
 def _accesso_mac_negato(errore):
     testo = str(errore or "").lower()
-    return "not allowed" in testo or "1002" in testo or "-25211" in testo or "assistive" in testo
+    return (
+        "not allowed" in testo
+        or "1002" in testo
+        or "-25211" in testo
+        or "-1743" in testo
+        or "assistive" in testo
+        or "not authorized" in testo
+    )
 
 
 def _motivo_accesso_mac():
@@ -958,16 +965,52 @@ def _motivo_accesso_mac():
 
 _SCRIPT_INVIO_MAC = """
 tell application "WhatsApp" to activate
-delay 0.5
+delay 0.6
 tell application "System Events"
     tell process "WhatsApp"
         set frontmost to true
+        set scelto to missing value
+        set punteggio to -1000000
+        set tutti to {}
+        try
+            set tutti to entire contents of window 1
+        end try
+        repeat with el in tutti
+            try
+                if role of el is "AXButton" then
+                    set nome to ""
+                    try
+                        set nome to name of el as text
+                    end try
+                    if nome is "" then
+                        try
+                            set nome to description of el as text
+                        end try
+                    end if
+                    set p to position of el
+                    set punti to (item 1 of p) + (item 2 of p)
+                    if nome contains "Invia" or nome contains "Send" or nome contains "send" then
+                        set punti to punti + 1000000
+                    end if
+                    if punti > punteggio then
+                        set punteggio to punti
+                        set scelto to el
+                    end if
+                end if
+            end try
+        end repeat
+        if scelto is not missing value and punteggio > 0 then
+            click scelto
+            return "inviato"
+        end if
         set angolo to position of window 1
         set misura to size of window 1
-        -- Il tasto verde è in basso a destra, compare solo quando c'è il testo.
-        set puntoX to (item 1 of angolo) + (item 1 of misura) - 34
-        set puntoY to (item 2 of angolo) + (item 2 of misura) - 36
-        click at {puntoX, puntoY}
+        set campoX to (item 1 of angolo) + (item 1 of misura) - 180
+        set campoY to (item 2 of angolo) + (item 2 of misura) - 40
+        click at {campoX, campoY}
+        delay 0.3
+        key code 36
+        return "invio"
     end tell
 end tell
 """
@@ -994,11 +1037,11 @@ def _invia_con_whatsapp_mac(numero, testo, progresso=None):
         _ultimo_motivo_invio = "WhatsApp non si è aperto."
         return False
 
-    # Il link scrive il testo. Si aspetta solo che la chat sia davanti, poi Invio.
-    time.sleep(1.2)
+    # Il link scrive il testo e fa comparire il tasto verde. Poi si clicca quello.
+    time.sleep(1.6)
     if progresso:
         progresso(0.7)
-    ok, _, errore = _osascript_mac(_SCRIPT_INVIO_MAC)
+    ok, _, errore = _osascript_mac(_SCRIPT_INVIO_MAC, timeout=30)
     if not ok:
         _ultimo_motivo_invio = (
             _motivo_accesso_mac() if _accesso_mac_negato(errore)
