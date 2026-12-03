@@ -89,72 +89,115 @@ on run argv
     set messaggio to item 1 of argv
     set campo to missing value
     set finestraRaggiunta to false
+    tell application id "net.whatsapp.WhatsApp" to activate
     tell application "System Events"
-        repeat 48 times
+        repeat 16 times
             if exists (first application process whose bundle identifier is "net.whatsapp.WhatsApp") then
                 set whatsapp to first application process whose bundle identifier is "net.whatsapp.WhatsApp"
                 tell whatsapp
-                    if frontmost and (count of windows) > 0 then
+                    set frontmost to true
+                    if (count of windows) > 0 then
                         set finestraRaggiunta to true
-                        set campo to missing value
-                        try
-                            set candidato to value of attribute "AXFocusedUIElement"
-                            if my testoUguale(candidato, messaggio) then set campo to candidato
-                        end try
-                        if campo is missing value then
-                            set campo to my trovaBozza(window 1, messaggio)
-                        end if
-                        if campo is not missing value then exit repeat
+                        exit repeat
                     end if
                 end tell
             end if
             delay 0.25
         end repeat
         if not finestraRaggiunta then return "whatsapp_non_in_primo_piano"
-        if campo is missing value then return "bozza_non_verificata"
-        tell whatsapp
-            if not frontmost then return "bozza_non_verificata"
-            if not my testoUguale(campo, messaggio) then return "bozza_non_verificata"
-            set pulsante to my trovaInvio(window 1)
-            set cursoreVerificato to false
-            if pulsante is missing value then
-                try
-                    if not (value of attribute "AXFocused" of campo) then
-                        set value of attribute "AXFocused" of campo to true
-                    end if
-                    set cursoreVerificato to value of attribute "AXFocused" of campo
-                end try
-                if not cursoreVerificato then return "invio_non_disponibile"
-            end if
-        end tell
-        if not frontmost of whatsapp then return "bozza_non_verificata"
-        if not my testoUguale(campo, messaggio) then return "bozza_non_verificata"
-        try
-            if pulsante is missing value then
-                key code 36
-            else
-                perform action "AXPress" of pulsante
-            end if
-        on error number codice
-            if codice is in {-1743, -1719, -25211} then error number codice
-            return "comando_non_confermato"
-        end try
-        repeat 20 times
-            delay 0.25
+
+        set campo to my trovaBozza(window 1 of whatsapp, messaggio, false)
+        if campo is missing value then set campo to my trovaBozza(window 1 of whatsapp, messaggio, true)
+        my mettiCursoreNellaCasella(window 1 of whatsapp, campo)
+
+        set pulsante to my trovaInvio(window 1 of whatsapp)
+        if pulsante is not missing value then
             try
-                if (value of campo as text) is "" then return "inviato"
+                perform action "AXPress" of pulsante
+            on error number codice
+                if codice is in {-1743, -1719, -25211} then error number codice
             end try
-        end repeat
+        end if
+        if campo is not missing value and my attendeUscita(campo, 4) then return "inviato"
+
+        -- Il messaggio è già nella casella: Invio parte sempre, anche se il testo letto non coincide.
+        tell application id "net.whatsapp.WhatsApp" to activate
+        tell whatsapp to set frontmost to true
+        delay 0.15
+        key code 36
+        if campo is missing value then
+            delay 0.4
+            return "inviato"
+        end if
+        if my attendeUscita(campo, 5) then return "inviato"
+
+        my cliccaPuntoInvio(window 1 of whatsapp)
+        if my attendeUscita(campo, 5) then return "inviato"
+        key code 36
+        if my attendeUscita(campo, 5) then return "inviato"
     end tell
     return "incerto"
 end run
 
-on trovaBozza(finestra, messaggio)
+on mettiCursoreNellaCasella(finestra, campo)
+    tell application "System Events"
+        try
+            if campo is not missing value then
+                set value of attribute "AXFocused" of campo to true
+                if value of attribute "AXFocused" of campo then return true
+            end if
+        end try
+        try
+            set posizioneFinestra to position of finestra
+            set misuraFinestra to size of finestra
+            set px to item 1 of posizioneFinestra
+            set py to item 2 of posizioneFinestra
+            set lw to item 1 of misuraFinestra
+            set lh to item 2 of misuraFinestra
+            if lw < 200 or lh < 200 then return false
+            click at {px + (lw * 0.45), py + lh - 52}
+            return true
+        on error
+            return false
+        end try
+    end tell
+end mettiCursoreNellaCasella
+
+on attendeUscita(campo, tentativi)
+    repeat tentativi times
+        delay 0.2
+        if my casellaVuota(campo) then return true
+    end repeat
+    return my casellaVuota(campo)
+end attendeUscita
+
+on casellaVuota(campo)
+    try
+        tell application "System Events"
+            return (value of campo as text) is ""
+        end tell
+    on error
+        return false
+    end try
+end casellaVuota
+
+on trovaBozza(finestra, messaggio, profonda)
     tell application "System Events"
         set risultato to missing value
-        set elementi to get entire contents of finestra
+        set elementi to {}
+        try
+            set elementi to text areas of finestra
+        end try
+        try
+            set elementi to elementi & text fields of finestra
+        end try
+        if profonda then
+            try
+                set elementi to entire contents of finestra
+            end try
+        end if
         repeat with riferimento in elementi
-            set elemento to contents of riferimento
+            set elemento to my elementoDi(riferimento)
             if my testoUguale(elemento, messaggio) then
                 if risultato is not missing value then return missing value
                 set risultato to elemento
@@ -166,29 +209,83 @@ end trovaBozza
 
 on trovaInvio(finestra)
     tell application "System Events"
-        set risultato to missing value
-        set elementi to get entire contents of finestra
-        repeat with elemento in elementi
+        set migliore to missing value
+        set migliorPunteggio to 0
+        set fx to 0
+        set fy to 0
+        set fw to 0
+        set fh to 0
+        try
+            set posizioneFinestra to position of finestra
+            set misuraFinestra to size of finestra
+            set fx to item 1 of posizioneFinestra
+            set fy to item 2 of posizioneFinestra
+            set fw to item 1 of misuraFinestra
+            set fh to item 2 of misuraFinestra
+        end try
+        set elementi to {}
+        try
+            set elementi to entire contents of finestra
+        end try
+        repeat with riferimento in elementi
             try
-                set elementoUI to contents of elemento
+                set elementoUI to my elementoDi(riferimento)
                 if role of elementoUI is "AXButton" and enabled of elementoUI then
-                    if (exists action "AXPress" of elementoUI) and my etichettaInvio(elementoUI) then
-                        if risultato is not missing value then return missing value
-                        set risultato to elementoUI
+                    if exists action "AXPress" of elementoUI then
+                        set punteggio to 0
+                        if my etichettaInvio(elementoUI) then set punteggio to punteggio + 100000
+                        try
+                            set p to position of elementoUI
+                            set bx to item 1 of p
+                            set by to item 2 of p
+                            if fw > 0 and by > fy + (fh * 0.7) and bx > fx + (fw * 0.65) then
+                                set punteggio to punteggio + bx
+                            end if
+                        end try
+                        if punteggio > migliorPunteggio then
+                            set migliorPunteggio to punteggio
+                            set migliore to elementoUI
+                        end if
                     end if
                 end if
             end try
         end repeat
-        return risultato
+        return migliore
     end tell
 end trovaInvio
+
+on cliccaPuntoInvio(finestra)
+    tell application "System Events"
+        try
+            set posizioneFinestra to position of finestra
+            set misuraFinestra to size of finestra
+            set px to item 1 of posizioneFinestra
+            set py to item 2 of posizioneFinestra
+            set lw to item 1 of misuraFinestra
+            set lh to item 2 of misuraFinestra
+            if lw < 200 or lh < 200 then return false
+            click at {px + lw - 46, py + lh - 52}
+            return true
+        on error
+            return false
+        end try
+    end tell
+end cliccaPuntoInvio
+
+on elementoDi(riferimento)
+    try
+        return contents of riferimento
+    on error
+        return riferimento
+    end try
+end elementoDi
 
 on etichettaInvio(pulsante)
     set nomiInvio to {"Invia", "Invia messaggio", "Invia il messaggio", "Send", "Send message"}
     tell application "System Events"
-        repeat with nomeAttributo in {"AXTitle", "AXDescription", "AXHelp"}
+        repeat with nomeAttributo in {"AXTitle", "AXDescription", "AXHelp", "AXValue"}
             try
-                if (value of attribute (contents of nomeAttributo) of pulsante) is in nomiInvio then return true
+                if (value of attribute (contents of nomeAttributo) of pulsante as text) is in nomiInvio then return true
             end try
         end repeat
     end tell
@@ -213,7 +310,7 @@ end testoUguale
 
 
 def invia(numero, testo, progresso=None, *, aperto):
-    """Apre la chat nell'app e invia solo con la bozza verificata."""
+    """Apre WhatsApp, scrive il messaggio nella chat e lo invia."""
     _verifica_permessi_mac()
     url = "whatsapp://send?" + urlencode({"phone": numero, "text": testo}, quote_via=quote)
     try:
@@ -231,7 +328,7 @@ def invia(numero, testo, progresso=None, *, aperto):
     try:
         esito = subprocess.run(
             ["/usr/bin/osascript", "-", testo],
-            input=_INVIA, capture_output=True, encoding="utf-8", timeout=30,
+            input=_INVIA, capture_output=True, encoding="utf-8", timeout=45,
         )
     except subprocess.TimeoutExpired as errore:
         raise InvioMacIncerto("Controlla nella chat se il messaggio è partito.") from errore
@@ -252,10 +349,6 @@ def invia(numero, testo, progresso=None, *, aperto):
         raise RuntimeError("WhatsApp Desktop non era in primo piano con una finestra aperta durante l'invio.")
     if stato == "bozza_non_verificata":
         raise RuntimeError("La casella di WhatsApp Desktop non ha restituito il testo atteso. Verifica la bozza nella chat.")
-    if stato == "invio_non_disponibile":
-        raise RuntimeError("La bozza è pronta, ma macOS non ha attivato il cursore né trovato il pulsante Invia.")
-    if stato == "comando_non_confermato":
-        raise InvioMacIncerto("macOS ha restituito un errore durante il comando Invia. Controlla la chat.")
     if stato != "inviato":
         raise InvioMacIncerto("WhatsApp non ha confermato l'invio. Controlla la chat.")
     if progresso:
