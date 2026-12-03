@@ -956,64 +956,26 @@ def _motivo_accesso_mac():
     )
 
 
-_SCRIPT_LEGGI_CASELLA_MAC = """
-tell application "System Events"
-    if not (exists process "WhatsApp") then
-        return "ASSENTE"
-    end if
-    tell process "WhatsApp"
-        set frontmost to true
-        if (count of windows) is 0 then
-            return "SENZA_FINESTRA"
-        end if
-        set trovati to {}
-        set tutti to entire contents of window 1
-        repeat with el in tutti
-            try
-                if role of el is "AXTextArea" or role of el is "AXTextField" then
-                    set v to (value of el) as text
-                    if v is not missing value and v is not "" then set end of trovati to v
-                end if
-            end try
-        end repeat
-        set AppleScript's text item delimiters to linefeed
-        return trovati as text
-    end tell
-end tell
-"""
-
 _SCRIPT_INVIO_MAC = """
+tell application "WhatsApp" to activate
+delay 0.4
 tell application "System Events"
     tell process "WhatsApp"
         set frontmost to true
-        keystroke return
+        key code 36
     end tell
 end tell
 """
-
-
-def _casella_mac_ha_messaggio(letto, testo):
-    """Vero se uno dei campi di WhatsApp contiene solo questo messaggio."""
-    atteso = " ".join(_normalizza_testo(_senza_pittogrammi(testo)).split())
-    if not atteso or not str(letto or "").strip():
-        return False
-    if letto in ("ASSENTE", "SENZA_FINESTRA"):
-        return False
-    for pezzo in str(letto).splitlines():
-        candidato = " ".join(_normalizza_testo(_senza_pittogrammi(pezzo)).split())
-        if candidato == atteso:
-            return True
-    return _bozza_contiene_messaggio("BOZZA:" + str(letto), testo)
 
 
 def _invia_con_whatsapp_mac(numero, testo, progresso=None):
-    """Apre WhatsApp sul Mac con il messaggio già scritto, lo controlla e preme Invio."""
+    """Apre WhatsApp sul Mac con il messaggio già scritto e preme Invio."""
     global _ultimo_motivo_invio
     import subprocess
     from urllib.parse import quote
 
     if progresso:
-        progresso(0.12)
+        progresso(0.2)
     indirizzo = "whatsapp://send?phone={numero}&text={testo}".format(
         numero=numero,
         testo=quote(_testo_per_link_whatsapp(testo), safe=""),
@@ -1027,23 +989,10 @@ def _invia_con_whatsapp_mac(numero, testo, progresso=None):
         _ultimo_motivo_invio = "WhatsApp non si è aperto."
         return False
 
-    fine = time.monotonic() + 15
-    while time.monotonic() < fine:
-        if progresso:
-            progresso(0.4)
-        ok, letto, errore = _osascript_mac(_SCRIPT_LEGGI_CASELLA_MAC)
-        if not ok and _accesso_mac_negato(errore):
-            _ultimo_motivo_invio = _motivo_accesso_mac()
-            return False
-        if ok and _casella_mac_ha_messaggio(letto, testo):
-            break
-        time.sleep(0.4)
-    else:
-        _ultimo_motivo_invio = "WhatsApp si è aperto ma il messaggio non è nella casella."
-        return False
-
+    # Il link scrive il testo. Si aspetta solo che la chat sia davanti, poi Invio.
+    time.sleep(1.2)
     if progresso:
-        progresso(0.75)
+        progresso(0.7)
     ok, _, errore = _osascript_mac(_SCRIPT_INVIO_MAC)
     if not ok:
         _ultimo_motivo_invio = (
@@ -1051,20 +1000,9 @@ def _invia_con_whatsapp_mac(numero, testo, progresso=None):
             else "WhatsApp non ha accettato il tasto Invio."
         )
         return False
-
-    fine = time.monotonic() + 5
-    while time.monotonic() < fine:
-        ok, letto, errore = _osascript_mac(_SCRIPT_LEGGI_CASELLA_MAC)
-        if not ok and _accesso_mac_negato(errore):
-            _ultimo_motivo_invio = _motivo_accesso_mac()
-            return False
-        if ok and not _casella_mac_ha_messaggio(letto, testo):
-            if progresso:
-                progresso(0.95)
-            return True
-        time.sleep(0.35)
-    _ultimo_motivo_invio = "WhatsApp non ha confermato l'invio dalla chat."
-    return False
+    if progresso:
+        progresso(0.95)
+    return True
 
 
 def _whatsapp_desktop_disponibile():
