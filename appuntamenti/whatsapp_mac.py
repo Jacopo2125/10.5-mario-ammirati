@@ -236,8 +236,8 @@ on trovaInvio(finestra)
                         try
                             set p to position of elementoUI
                             set bx to item 1 of p
-                            set by to item 2 of p
-                            if fw > 0 and by > fy + (fh * 0.7) and bx > fx + (fw * 0.65) then
+                            set puntoY to item 2 of p
+                            if fw > 0 and puntoY > fy + (fh * 0.7) and bx > fx + (fw * 0.65) then
                                 set punteggio to punteggio + bx
                             end if
                         end try
